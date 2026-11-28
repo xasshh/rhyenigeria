@@ -374,6 +374,7 @@ Alpine.data('commandMap', (config) => {
             window.addEventListener('cc-feed', (e) => this.paint(e.detail));
             window.addEventListener('cc-incidents', (e) => this.plotIncidents(e.detail));
             window.addEventListener('cc-fly', (e) => this.flyTo(e.detail));
+            window.addEventListener('cc-report', (e) => this.openReport(Number(e.detail.id)));
             map.on('load', async () => {
                 try {
                     const res = await fetch(config.geo, { headers: { Accept: 'application/json' } });
@@ -516,6 +517,7 @@ Alpine.data('commandMap', (config) => {
             } catch {
                 return;
             }
+            window.dispatchEvent(new CustomEvent('cc-live', { detail: this.live }));
             map.getSource('agents').setData({ type: 'FeatureCollection', features: this.live.agents.map((a) => point(a.lng, a.lat, { ...a, colour: CC_AGENT[a.status] ?? CC_AGENT.off })) });
             map.getSource('reports').setData({ type: 'FeatureCollection', features: this.live.activities.map((a) => point(a.lng, a.lat, a)) });
         },

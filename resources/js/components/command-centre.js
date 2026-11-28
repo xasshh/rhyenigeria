@@ -421,6 +421,55 @@ export const callDesk = ({ url, kinds }) => ({
  * line shows while it rings; places calls by ringing the operator first. The call desk asks
  * for a call with a `cc-ring` window event.
  */
+/**
+ * Who's out now: everyone on shift (coordinators and polling unit agents), from the live map's
+ * 15-second refresh (`cc-live`). Anyone with no movement for 30 minutes is flagged so they can be called.
+ */
+export const whosOut = ({ lineEnabled }) => ({
+    out: [],
+    loaded: false,
+
+    init() {
+        window.addEventListener('cc-live', (e) => {
+            this.out = e.detail.out ?? [];
+            this.loaded = true;
+        });
+    },
+
+    get moving() {
+        return this.out.filter((p) => p.status === 'active').length;
+    },
+
+    get still() {
+        return this.out.filter((p) => p.status !== 'active').length;
+    },
+
+    lastMoved(p) {
+        if (p.seen === null || p.seen === undefined) return 'no location yet';
+        if (p.status !== 'active') return `no movement for ${p.seen} min`;
+        return p.seen < 1 ? 'moving now' : `moved ${p.seen} min ago`;
+    },
+
+    find(p) {
+        if (p.lat !== null) window.dispatchEvent(new CustomEvent('cc-fly', { detail: { lat: p.lat, lng: p.lng } }));
+        document.querySelector('[aria-label="Live situation map"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    },
+
+    call(p) {
+        if (lineEnabled) {
+            window.dispatchEvent(new CustomEvent('cc-ring', { detail: { payload: { user_id: p.id }, name: p.name } }));
+            document.getElementById('phone-line')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else if (p.phone) {
+            window.dispatchEvent(new CustomEvent('cc-dial', { detail: { payload: { user_id: p.id } } }));
+            window.location.href = `tel:${p.phone}`;
+        }
+    },
+
+    report(p) {
+        window.dispatchEvent(new CustomEvent('cc-report', { detail: { id: p.id } }));
+    },
+});
+
 export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, outcomeUrl, directUrl, incomingUrl, tokenUrl, presenceUrl, csrf }) => ({
     enabled,
     number,

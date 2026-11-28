@@ -145,7 +145,9 @@ class CommandCentreController extends Controller
     {
         $feed = $live->feed($request->user(), $this->state($request)?->id);
         $placed = array_values(array_filter($feed['canvassers'], fn ($c) => $c['position'] !== null));
-        $phones = User::whereIn('id', array_column($placed, 'id'))->pluck('phone', 'id');
+        $out = array_values(array_filter($feed['canvassers'], fn ($c) => $c['on_shift']));
+        $phones = User::whereIn('id', array_merge(array_column($placed, 'id'), array_column($out, 'id')))->pluck('phone', 'id');
+        $tz = config('membership.timezone');
 
         return response()->json([
             'agents' => array_map(fn ($c) => [
@@ -158,6 +160,14 @@ class CommandCentreController extends Controller
                 'id' => $a['id'], 'who' => $a['canvasser'], 'kind' => $a['kind'], 'label' => $a['label'], 'ward' => $a['ward'],
                 'households' => $a['households'], 'time' => $a['time'], 'lat' => $a['latitude'], 'lng' => $a['longitude'],
             ], $feed['activities']),
+            // Who's out now: everyone on shift, still ones (no movement for a while) first.
+            'out' => collect($out)->sortBy(fn ($c) => [$c['status'] === 'active' ? 1 : 0, $c['name']])->values()->map(fn ($c) => [
+                'id' => $c['id'], 'name' => $c['name'], 'role' => $c['role'], 'status' => $c['status'],
+                'area' => $c['seen_ward'] ?? $c['area'], 'seen' => $c['seen_minutes_ago'],
+                'since' => $c['shift_started_at'] ? CarbonImmutable::parse($c['shift_started_at'])->setTimezone($tz)->format('g:ia') : null,
+                'lat' => $c['position']['latitude'] ?? null, 'lng' => $c['position']['longitude'] ?? null,
+                'phone' => $phones[$c['id']] ?? null,
+            ]),
             'totals' => $feed['totals'],
         ])->setPrivate();
     }

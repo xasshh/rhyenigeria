@@ -254,6 +254,33 @@
                 </section>
 
                 <div class="grid gap-3 xl:col-span-5">
+                    {{-- Who's out now --}}
+                    <section class="cc-panel p-5" aria-label="Who's out now" x-data="whosOut(@js(['lineEnabled' => $line['enabled']]))">
+                        <div class="flex flex-wrap items-baseline justify-between gap-2">
+                            <p class="cc-label">👣 Who's out now</p>
+                            <p class="cc-mono text-xs text-[var(--dim)]">coordinators &amp; {{ site_term('canvassers') }} on shift</p>
+                        </div>
+                        <div class="cc-mono mt-3 grid grid-cols-3 gap-2 text-center">
+                            <div class="rounded-lg border border-[var(--line)] bg-black/30 py-2"><p class="cc-value text-3xl font-bold text-white" x-text="out.length">0</p><p class="cc-label mt-1">Out</p></div>
+                            <div class="rounded-lg border border-[var(--glow)]/30 bg-[var(--glow)]/5 py-2"><p class="cc-value text-3xl font-bold text-[var(--glow)]" x-text="moving">0</p><p class="cc-label mt-1">Moving</p></div>
+                            <div class="rounded-lg border py-2" :class="still ? 'border-[var(--amber)]/50 bg-[var(--amber)]/10' : 'border-[var(--line)] bg-black/30'"><p class="cc-value text-3xl font-bold" :class="still ? 'text-[var(--amber)]' : 'text-white'" x-text="still">0</p><p class="cc-label mt-1">Still 30+ min</p></div>
+                        </div>
+                        <ul class="mt-3 max-h-64 space-y-1.5 overflow-y-auto text-sm">
+                            <template x-for="p in out" :key="p.id">
+                                <li class="flex items-center gap-2 rounded-md border px-3 py-2" :class="p.status === 'active' ? 'border-[var(--line)]' : 'border-[var(--amber)]/40 bg-[var(--amber)]/5'">
+                                    <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="p.status === 'active' ? 'bg-[var(--glow)] shadow-[0_0_8px_var(--glow)]' : 'bg-[var(--amber)]'"></span>
+                                    <button type="button" @click="report(p)" class="min-w-0 flex-1 text-left">
+                                        <p class="truncate font-semibold text-white" x-text="p.name"></p>
+                                        <p class="cc-mono truncate text-[11px]" :class="p.status === 'active' ? 'text-[var(--dim)]' : 'text-[var(--amber)]'" x-text="[p.role, p.area, lastMoved(p), p.since ? 'out since ' + p.since : null].filter(Boolean).join(' · ')"></p>
+                                    </button>
+                                    <button type="button" x-show="p.lat !== null" @click="find(p)" class="cc-mono shrink-0 rounded border border-[var(--line)] px-2 py-1 text-[11px] text-[var(--dim)] hover:text-white" title="Show on the map">📍</button>
+                                    <button type="button" x-show="p.phone" @click="call(p)" class="cc-mono shrink-0 rounded bg-[var(--glow)] px-2 py-1 text-[11px] font-bold text-[#04140c] hover:brightness-110">☎</button>
+                                </li>
+                            </template>
+                        </ul>
+                        <p x-show="loaded && !out.length" class="cc-mono mt-2 text-sm text-[var(--dim)]">Nobody is on shift right now. People appear here when they press Start shift in Field work.</p>
+                    </section>
+
                     {{-- Countdown --}}
                     <section class="cc-panel p-5" aria-label="Countdown" x-data="countdown(@js($electionDate->toIso8601String()), @js($countdown))">
                         <p class="cc-label">T-minus · {{ $electionLabel }}</p>

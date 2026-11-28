@@ -8,7 +8,7 @@ import heroSlider from './components/hero-slider';
 import areaMap from './components/area-map';
 import fieldTracker from './components/field-tracker';
 import locationPin from './components/location-pin';
-import commandCentre, { callDesk, incidentDesk, newsWire, phoneLine } from './components/command-centre';
+import commandCentre, { callDesk, incidentDesk, newsWire, phoneLine, whosOut } from './components/command-centre';
 
 Alpine.data('joinWizard', joinWizard);
 Alpine.data('memberCard', memberCard);
@@ -20,6 +20,7 @@ Alpine.data('locationPin', locationPin);
 Alpine.data('commandCentre', commandCentre);
 Alpine.data('callDesk', callDesk);
 Alpine.data('phoneLine', phoneLine);
+Alpine.data('whosOut', whosOut);
 Alpine.data('newsWire', newsWire);
 Alpine.data('incidentDesk', incidentDesk);
 

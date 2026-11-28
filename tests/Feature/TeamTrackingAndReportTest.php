@@ -45,6 +45,9 @@ class TeamTrackingAndReportTest extends TestCase
 
         $live = $this->actingAs(User::factory()->superAdmin()->create())->getJson('/admin/command/live')->assertOk();
         $this->assertSame('Ward coordinator', collect($live->json('agents'))->firstWhere('name', 'Ward Lead')['role']);
+        // Who's out now lists them, moving.
+        $this->assertSame(['Ward Lead'], collect($live->json('out'))->pluck('name')->all());
+        $this->assertSame('active', $live->json('out.0.status'));
 
         // Members still cannot use the coordinator routes.
         $this->actingAs(User::factory()->member($geo['wardA'])->create())->get('/coordinator/field')->assertForbidden();
