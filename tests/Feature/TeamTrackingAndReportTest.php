@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\MemberProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -111,6 +112,24 @@ class TeamTrackingAndReportTest extends TestCase
         $this->actingAs($myStateLead)->get('/coordinator/team')->assertOk()->assertSee('/coordinator/people/'.$wardLead->id, false);
         $this->actingAs($myStateLead)->get('/coordinator/people/'.$wardLead->id)->assertOk();
         $this->actingAs($myStateLead)->get('/coordinator/people/'.$stateLead->id)->assertNotFound();
+    }
+
+    public function test_the_members_map_shows_coordinators_and_polling_unit_agents_as_their_own_markers(): void
+    {
+        $geo = $this->geography();
+        DB::update('UPDATE lgas SET boundary = ST_Multi(ST_MakeEnvelope(3.3, 6.5, 3.4, 6.7, 4326)) WHERE id = ?', [$geo['lga']->id]);
+        User::factory()->coordinator($geo['lga'])->create(['name' => 'Lga Lead']);
+        User::factory()->coordinator($geo['wardA'])->create(['name' => 'Ward Lead']);
+        $agent = User::factory()->member($geo['wardB'])->create(['name' => 'Pinned Agent']);
+        MemberProfile::factory()->for($agent)->create(['canvasser_status' => 'approved', 'canvasser_roles' => ['polling_unit_agent'], 'signup_lat' => 6.6, 'signup_lng' => 3.36]);
+        $member = User::factory()->member($geo['wardA'])->create(['name' => 'Plain Member']);
+        MemberProfile::factory()->for($member)->create(['signup_lat' => 6.6, 'signup_lng' => 3.34]);
+
+        $pins = $this->actingAs(User::factory()->superAdmin()->create())->getJson('/admin/members/map/pins')->assertOk();
+
+        $this->assertSame(['Plain Member'], collect($pins->json('features'))->pluck('properties.name')->all());
+        $this->assertEqualsCanonicalizing(['lga', 'ward', 'agent'], collect($pins->json('team'))->pluck('properties.kind')->all());
+        $this->assertNotNull(collect($pins->json('team'))->firstWhere('properties.name', 'Ward Lead')['properties']['report']);
     }
 
     public function test_x_posts_live_under_settings(): void

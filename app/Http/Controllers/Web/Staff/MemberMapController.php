@@ -8,6 +8,7 @@ use App\Models\State;
 use App\Services\Audit\AuditLogger;
 use App\Services\Membership\MemberDirectory;
 use App\Services\Tracking\LiveOperations;
+use App\Services\Tracking\TeamMap;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -43,9 +44,18 @@ class MemberMapController extends Controller
     }
 
     /** The pins as GeoJSON points: id, name, ward and whether the member is an approved canvasser. */
-    public function pins(Request $request, MemberDirectory $directory, AuditLogger $audit): JsonResponse
+    public function pins(Request $request, MemberDirectory $directory, AuditLogger $audit, TeamMap $teamMap): JsonResponse
     {
         $stateId = $this->stateId($request);
+        $viewer = $request->user();
+
+        // LGA coordinators, ward coordinators and polling unit agents get their own markers (agents are left
+        // out of the member pins so nobody shows twice).
+        $team = $teamMap->features($stateId, $viewer->isSuperAdmin() ? null : $viewer)
+            ->reject(fn ($f) => $f['properties']['kind'] === 'state')
+            ->values();
+        $agentIds = $team->where('properties.kind', 'agent')->pluck('properties.id')->all();
+        $canReport = $viewer->isSuperAdmin() || $viewer->isStateCoordinator();
 
         $rows = $directory->query($request->user())
             ->when($stateId, fn ($q) => $q->where('users.state_id', $stateId))
@@ -57,6 +67,7 @@ class MemberMapController extends Controller
             ->toBase()
             ->get(['users.id', 'users.name', 'mp.signup_lat', 'mp.signup_lng', 'mp.canvasser_status', 'mp.location_pinned_at', 'wards.name as ward', 'lgas.name as lga']);
 
+        $rows = $rows->reject(fn (object $r) => in_array((int) $r->id, $agentIds, true));
         $truncated = $rows->count() > self::MAX_PINS;
         $rows = $rows->take(self::MAX_PINS);
         $tz = config('membership.timezone');
@@ -77,6 +88,12 @@ class MemberMapController extends Controller
                     'pinned' => $r->location_pinned_at ? now()->parse($r->location_pinned_at)->setTimezone($tz)->format('j M Y') : null,
                 ],
             ])->values(),
+            'team' => $team->map(function (array $f) use ($canReport) {
+                unset($f['properties']['phone']);
+                $f['properties']['report'] = $canReport ? staff_route('people.report', $f['properties']['id']) : null;
+
+                return $f;
+            }),
         ])->setPrivate();
     }
 

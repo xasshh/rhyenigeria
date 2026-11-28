@@ -168,7 +168,7 @@ Alpine.data('liveMap', (config) => ({
 
 // The members map (staff/members-map.blade.php): one pin per member who shared where they are,
 // clustered when zoomed out. Shares this bundle so MapLibre is set up once.
-const PIN_COLOURS = { member: '#2563eb', canvasser: '#2e7d3f' };
+const PIN_COLOURS = { member: '#2563eb', canvasser: '#2563eb', agent: '#7c3aed', lga: '#d97706', ward: '#f59e0b' };
 
 Alpine.data('membersMap', (config) => ({
     map: null,
@@ -176,7 +176,9 @@ Alpine.data('membersMap', (config) => ({
     error: '',
     shown: 0,
     truncated: false,
-    show: { member: true, canvasser: true },
+    show: { member: true, agent: true, lga: true, ward: true },
+    team: [],
+    counts: {},
     features: [],
 
     init() {
@@ -224,6 +226,25 @@ Alpine.data('membersMap', (config) => ({
             },
         });
 
+        // The team: never clustered, so coordinators and agents always stand out.
+        m.addSource('team', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        m.addLayer({
+            id: 'team', type: 'circle', source: 'team',
+            paint: {
+                'circle-radius': ['match', ['get', 'kind'], 'lga', 10, 'ward', 8, 7],
+                'circle-color': ['match', ['get', 'kind'], 'lga', PIN_COLOURS.lga, 'ward', PIN_COLOURS.ward, PIN_COLOURS.agent],
+                'circle-stroke-width': 2.5, 'circle-stroke-color': '#fff',
+            },
+        });
+        m.addLayer({
+            id: 'team-names', type: 'symbol', source: 'team', minzoom: 11,
+            layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': ['Noto Sans Regular'], 'text-offset': [0, 1.2], 'text-anchor': 'top', 'text-optional': true },
+            paint: { 'text-color': '#1f2937', 'text-halo-color': '#fff', 'text-halo-width': 1.5 },
+        });
+        m.on('click', 'team', (e) => this.teamPopup(e.features[0]));
+        m.on('mouseenter', 'team', () => (m.getCanvas().style.cursor = 'pointer'));
+        m.on('mouseleave', 'team', () => (m.getCanvas().style.cursor = ''));
+
         m.on('click', 'clusters', async (e) => {
             const f = e.features[0];
             const zoom = await m.getSource('pins').getClusterExpansionZoom(f.properties.cluster_id);
@@ -242,6 +263,8 @@ Alpine.data('membersMap', (config) => ({
             if (!res.ok) throw new Error(String(res.status));
             const data = await res.json();
             this.features = data.features;
+            this.team = data.team ?? [];
+            this.counts = this.team.reduce((c, f) => ({ ...c, [f.properties.kind]: (c[f.properties.kind] ?? 0) + 1 }), { member: data.features.length });
             this.truncated = data.truncated;
             this.draw();
         } catch {
@@ -252,9 +275,11 @@ Alpine.data('membersMap', (config) => ({
     },
 
     draw() {
-        const features = this.features.filter((f) => this.show[f.properties.canvasser ? 'canvasser' : 'member']);
-        this.shown = features.length;
+        const features = this.show.member ? this.features : [];
+        const team = this.team.filter((f) => this.show[f.properties.kind]);
+        this.shown = features.length + team.length;
         this.map.getSource('pins')?.setData({ type: 'FeatureCollection', features });
+        this.map.getSource('team')?.setData({ type: 'FeatureCollection', features: team });
     },
 
     popup(feature) {
@@ -265,6 +290,19 @@ Alpine.data('membersMap', (config) => ({
              <p class="text-xs text-neutral-500">${p.canvasser ? 'Canvasser' : 'Member'}${p.area ? ' · ' + esc(p.area) : ''}</p>
              ${p.pinned ? `<p class="text-xs text-neutral-500">Pinned ${esc(p.pinned)}</p>` : ''}
              <a href="${esc(config.member.replace('__ID__', p.id))}" class="mt-2 block font-semibold text-[#2e7d3f]">Open profile</a>`,
+        ).addTo(this.map);
+    },
+
+    teamPopup(feature) {
+        const p = feature.properties;
+        const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const exact = p.exact === true || p.exact === 'true';
+        const report = p.report && p.report !== 'null' ? p.report : null;
+        new maplibregl.Popup({ offset: 10, maxWidth: '260px' }).setLngLat(feature.geometry.coordinates).setHTML(
+            `<p class="font-semibold">${esc(p.name)}</p>
+             <p class="text-xs text-neutral-500">${esc(p.role)}${p.area ? ' · ' + esc(p.area) : ''}</p>
+             <p class="text-xs text-neutral-500">${exact ? 'Pinned location' : 'Shown in the middle of their area (not pinned yet)'}</p>
+             ${report ? `<a href="${esc(report)}" class="mt-2 block font-semibold text-[#2e7d3f]">Open report</a>` : ''}`,
         ).addTo(this.map);
     },
 

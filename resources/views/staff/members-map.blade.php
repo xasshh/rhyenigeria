@@ -31,7 +31,9 @@
             <p x-show="truncated" x-cloak class="absolute inset-x-0 bottom-10 mx-auto w-max max-w-[90%] rounded-full bg-amber-soft px-3 py-1 text-sm text-amber-ink shadow">Showing the {{ number_format(\App\Http\Controllers\Web\Staff\MemberMapController::MAX_PINS) }} most recent pins. Pick a state to see all of its members.</p>
             <div class="absolute top-3 left-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-white/95 px-3 py-2 text-xs shadow">
                 <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" class="accent-brand" x-model="show.member"> <span class="h-3 w-3 rounded-full" :style="`background:${colour('member')}`"></span> Members</label>
-                <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" class="accent-brand" x-model="show.canvasser"> <span class="h-3 w-3 rounded-full" :style="`background:${colour('canvasser')}`"></span> Canvassers</label>
+                @foreach (['lga' => 'LGA coordinators', 'ward' => 'Ward coordinators', 'agent' => 'Polling unit agents'] as $kind => $label)
+                    <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" class="accent-brand" x-model="show.{{ $kind }}"> <span class="h-3 w-3 rounded-full" :style="`background:${colour('{{ $kind }}')}`"></span> {{ $label }} <span class="text-neutral-400" x-text="counts.{{ $kind }} ?? 0"></span></label>
+                @endforeach
                 <span class="text-neutral-500" x-show="!loading" x-text="shown.toLocaleString() + ' shown'"></span>
             </div>
         </section>
