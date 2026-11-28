@@ -38,7 +38,7 @@
             .cc-pop .maplibregl-popup-close-button { color: var(--dim); font-size: 16px; }
             .cc-pop-title { color: #fff; font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
             .cc-pop-sub { color: var(--dim); margin-top: 2px; }
-            .cc-pop-btn { display: inline-block; margin-top: 8px; background: var(--glow); color: #04140c; font-weight: 700; padding: 4px 10px; border-radius: 6px; }
+            .cc-pop-btn { display: inline-block; margin-top: 8px; background: var(--glow); color: #04140c; font-weight: 700; padding: 4px 10px; border-radius: 6px; border: 0; cursor: pointer; }
             .cc-line { stroke-dasharray: 2000; stroke-dashoffset: 2000; animation: cc-draw 2.4s ease-out forwards; filter: drop-shadow(0 0 6px rgba(46,229,157,.8)); }
             .cc-ticker { animation: cc-marquee 60s linear infinite; }
             .cc-caret::after { content: '▌'; animation: cc-blink 1s steps(1) infinite; color: var(--glow); margin-left: 2px; }
@@ -145,7 +145,7 @@
                         <div class="cc-mono absolute bottom-3 left-3 right-14 flex flex-wrap gap-1.5 text-[10px] sm:text-[11px]" x-show="ready" x-cloak>
                             <button type="button" @click="toggle3d()" :class="three ? 'border-[var(--glow)] bg-[var(--glow)]/20 text-white' : 'border-[var(--line)] bg-black/60 text-[var(--dim)]'" class="rounded-full border px-2.5 py-1 tracking-wider uppercase backdrop-blur">3D</button>
                             <button type="button" @click="togglePatrol()" :class="patrol ? 'border-[var(--red)] bg-[var(--red)]/25 text-white' : 'border-[var(--line)] bg-black/60 text-[var(--dim)]'" class="rounded-full border px-2.5 py-1 tracking-wider uppercase backdrop-blur"><span x-text="patrol ? '■ Patrolling' : '▶ Patrol'"></span></button>
-                            @foreach (['incidents' => ['Incidents', '#ff4d4f'], 'agents' => ['Agents', '#2ee59d'], 'reports' => ['Field reports', '#fb923c'], 'heat' => ['Members heat', '#22d3ee'], 'pulses' => ['Sign-ups today', '#f2b705']] as $layer => [$label, $dot])
+                            @foreach (['incidents' => ['Incidents', '#ff4d4f'], 'agents' => ['Agents', '#2ee59d'], 'team' => ['Coordinators & PU agents', '#f2b705'], 'reports' => ['Field reports', '#fb923c'], 'heat' => ['Members heat', '#22d3ee'], 'pulses' => ['Sign-ups today', '#f2b705']] as $layer => [$label, $dot])
                                 <button type="button" @click="toggleLayer('{{ $layer }}')" :class="layers.{{ $layer }} ? 'border-[var(--glow)]/60 bg-black/60 text-white' : 'border-[var(--line)] bg-black/60 text-[var(--dim)] line-through'" class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 tracking-wider uppercase backdrop-blur"><span class="h-2 w-2 rounded-full" style="background: {{ $dot }}"></span>{{ $label }}</button>
                             @endforeach
                             <button type="button" @click="home()" class="rounded-full border border-[var(--line)] bg-black/60 px-2.5 py-1 tracking-wider text-[var(--dim)] uppercase backdrop-blur hover:text-white">⌂ Reset</button>

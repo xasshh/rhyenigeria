@@ -8,6 +8,7 @@ use App\Models\MemberProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -57,6 +58,40 @@ class CommandCentreTest extends TestCase
             ->assertJsonPath('coverage.wards', 2)
             ->assertJsonPath('coverage.wards_total', 2)
             ->assertJsonCount(3, 'recent');
+    }
+
+    public function test_the_live_map_shows_coordinators_and_polling_unit_agents_of_this_site_only(): void
+    {
+        $_ENV['SITE_BRAND'] = $_SERVER['SITE_BRAND'] = 'us27';
+        config(['site' => require config_path('site.php')]);
+        unset($_ENV['SITE_BRAND'], $_SERVER['SITE_BRAND']);
+        $geo = $this->geography();
+        $geo['state']->update(['code' => 'KD']);
+        DB::update('UPDATE lgas SET boundary = ST_Multi(ST_MakeEnvelope(3.3, 6.5, 3.4, 6.7, 4326)) WHERE id = ?', [$geo['lga']->id]);
+
+        $lgaCoordinator = User::factory()->coordinator($geo['lga'])->create(['name' => 'Lga Lead']);
+        $wardCoordinator = User::factory()->coordinator($geo['wardA'])->create(['name' => 'Ward Lead']);
+        $agent = User::factory()->member($geo['wardB'])->create(['name' => 'Pinned Agent']);
+        MemberProfile::factory()->for($agent)->create(['canvasser_status' => 'approved', 'canvasser_roles' => ['polling_unit_agent'], 'signup_lat' => 6.6, 'signup_lng' => 3.36]);
+        MemberProfile::factory()->for(User::factory()->member($geo['wardA'])->create())->create(); // an ordinary member
+        User::factory()->coordinator($geo['farWard'])->create(); // another state
+
+        $team = $this->actingAs(User::factory()->superAdmin()->create())->getJson('/admin/command/team')->assertOk()
+            ->assertJsonCount(3, 'features')
+            ->assertJsonPath('counts.lga', 1)->assertJsonPath('counts.ward', 1)->assertJsonPath('counts.agent', 1);
+
+        $byName = collect($team->json('features'))->keyBy('properties.name');
+        $this->assertSame([3.36, 6.6], $byName['Pinned Agent']['geometry']['coordinates']);
+        $this->assertTrue($byName['Pinned Agent']['properties']['exact']);
+        $this->assertSame('Ward coordinator', $byName['Ward Lead']['properties']['role']);
+        $this->assertFalse($byName['Ward Lead']['properties']['exact']);
+        // Placed in their ward (3.33–3.35, 6.59–6.61), give or take the small nudge.
+        [$lng, $lat] = $byName['Ward Lead']['geometry']['coordinates'];
+        $this->assertEqualsWithDelta(3.34, $lng, 0.02);
+        $this->assertEqualsWithDelta(6.60, $lat, 0.02);
+        $this->assertSame($lgaCoordinator->id, $byName['Lga Lead']['properties']['id']);
+
+        $this->actingAs(User::factory()->create())->getJson('/admin/command/team')->assertForbidden();
     }
 
     public function test_the_call_desk_lists_coordinators_agents_and_members_with_their_numbers(): void

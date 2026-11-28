@@ -159,6 +159,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('command/contacts', [CommandCentreController::class, 'contacts'])->middleware('throttle:60,1')->name('command.contacts');
         Route::get('command/geo', [CommandCentreController::class, 'geo'])->name('command.geo');
         Route::get('command/live', [CommandCentreController::class, 'live'])->middleware('throttle:60,1')->name('command.live');
+        Route::get('command/team', [CommandCentreController::class, 'team'])->middleware('throttle:30,1')->name('command.team');
         Route::get('command/area/{id}', [CommandCentreController::class, 'area'])->whereNumber('id')->middleware('throttle:60,1')->name('command.area');
         Route::get('command/news', [CommandCentreController::class, 'news'])->middleware('throttle:30,1')->name('command.news');
         Route::get('command/incidents', [IncidentDeskController::class, 'index'])->middleware('throttle:120,1')->name('command.incidents');
