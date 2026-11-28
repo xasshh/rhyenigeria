@@ -79,7 +79,8 @@
         @switch($profile->canvasser_status?->value)
             @case('approved')
                 <div class="flex items-center gap-3"><span class="badge bg-brand text-white">{{ site_term('Canvasser') }}</span><h2 class="font-display font-bold">You're an approved {{ site_term('canvasser') }}</h2></div>
-                <p class="mt-2 text-sm text-neutral-600">Door-to-door tools, your invite leaderboard and ward targets are coming soon. Your coordinator will be in touch on WhatsApp.</p>
+                <p class="mt-2 text-sm text-neutral-600">When you go out, open <strong>Field work</strong> and press <strong>Start shift</strong>. Keep that page open while you work: log your door-to-door visits and events, and register people you meet. Press <strong>End shift</strong> when you finish.</p>
+                <a href="{{ route('membership.field.show') }}" class="btn-primary btn-sm mt-3"><x-icon name="pin" class="h-4 w-4" /> Go to Field work</a>
                 @break
             @case('pending')
                 <div class="flex items-center gap-3"><span class="badge bg-accent/20 text-[#7a5b00]">Pending</span><h2 class="font-display font-bold">{{ site_term('Canvasser') }} application received</h2></div>
