@@ -7,6 +7,12 @@ const MIN_MOVE_M = 15;          // keep a fix if the phone moved this far...
 const MAX_GAP_MS = 60_000;      // ...or this long has passed since the last kept fix
 const FLUSH_MS = 30_000;
 const FLUSH_AT = 10;
+// Visits, events and registrations saved without signal wait here (per person) and go up when it returns.
+const OUTBOX_KEY = (id) => `rhye-field-outbox-${id}`;
+const WARDS_KEY = (lga) => `rhye-wards-${lga}`;
+
+/** Is this a failure to reach the server (no signal), rather than an answer from it? */
+const offline = (e) => e instanceof TypeError || !navigator.onLine;
 
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
     : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -44,9 +50,22 @@ export default (config) => ({
     regWards: [], regUnits: [], regLoading: false, regBusy: false, regErrors: {}, regMessage: '',
     registered: config.registered || [],
     registeredToday: config.registeredToday || 0,
+    outbox: [],
+    failed: [],
+    sending: false,
+    signedOut: false,
 
     init() {
         try { this.queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch { this.queue = []; }
+        try {
+            const saved = JSON.parse(localStorage.getItem(OUTBOX_KEY(config.userId)) || '{}');
+            this.outbox = saved.outbox || [];
+            this.failed = saved.failed || [];
+        } catch { this.outbox = []; this.failed = []; }
+        window.addEventListener('online', () => this.sendOutbox());
+        setInterval(() => this.sendOutbox(), FLUSH_MS);
+        this.sendOutbox();
+        this.cacheWards();
         if (this.onShift) this.startTracking();
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible' && this.onShift) { this.keepAwake(); this.flush(); }
@@ -181,30 +200,107 @@ export default (config) => ({
 
     pickPhoto(e) { this.photo = e.target.files[0] || null; },
 
+    /** The outbox and anything the server turned down, kept on the phone for this person only. */
+    saveOutbox() {
+        try { localStorage.setItem(OUTBOX_KEY(config.userId), JSON.stringify({ outbox: this.outbox, failed: this.failed })); } catch { /* storage full */ }
+    },
+
+    /** Send what was saved without signal, oldest first. Stops at the first sign there is still no signal. */
+    async sendOutbox() {
+        if (this.sending || !this.outbox.length || !navigator.onLine) return;
+        this.sending = true;
+        try {
+            while (this.outbox.length) {
+                const item = this.outbox[0];
+                let res;
+                try {
+                    res = await this.send(item.type === 'register' ? config.urls.register : config.urls.activities, 'POST', item.body);
+                } catch { break; } // still no signal
+                if (res.status === 419 && !sessionStorage.getItem('field-refreshed')) {
+                    // The page was opened from the phone's saved copy and its security token is old: reload it
+                    // fresh (nothing is lost, the outbox stays on the phone) and sending carries on.
+                    sessionStorage.setItem('field-refreshed', '1');
+                    window.location.reload();
+                    return;
+                }
+                if (res.status === 401 || res.status === 419) { this.signedOut = true; break; } // sign in again, then it sends
+                sessionStorage.removeItem('field-refreshed');
+                this.outbox.shift();
+                if (res.ok) {
+                    this.done(item, res.data);
+                } else {
+                    const why = res.data.errors ? Object.values(res.data.errors)[0]?.[0] : res.data.message;
+                    this.failed.unshift({ ...item, why: why || 'The server could not save this.' });
+                }
+                this.saveOutbox();
+            }
+        } finally { this.sending = false; }
+    },
+
+    /** Something reached the server: show it in today's lists. */
+    done(item, data) {
+        if (item.type === 'register') {
+            if (!data.duplicate) { this.registered.unshift(data.member); this.registeredToday++; }
+        } else if (data.activity && !this.activities.some((a) => a.uuid === data.activity.uuid)) {
+            this.activities.unshift(data.activity);
+        }
+    },
+
+    dismissFailed(i) { this.failed.splice(i, 1); this.saveOutbox(); },
+
+    keep(type, body, label) {
+        this.outbox.push({ id: uuid(), type, body: { ...body, recorded_at: new Date().toISOString() }, label, saved: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
+        this.saveOutbox();
+    },
+
     async logActivity() {
         if (this.busy) return;
         this.busy = true; this.errors = {}; this.formMessage = 'Getting your location…';
         try {
             const at = await this.currentPosition().catch(() => null);
             if (!at) { this.formMessage = 'We could not get your location. Turn on location and try again.'; return; }
+            const fields = { uuid: uuid(), recorded_at: new Date().toISOString(), latitude: at.latitude, longitude: at.longitude, ...(at.accuracy != null ? { accuracy: at.accuracy } : {}) };
+            Object.entries(this.form).forEach(([k, v]) => { if (v !== '' && v !== null) fields[k] = v; });
+            const label = { door_to_door: 'Door-to-door visit', event_check_in: 'Event check-in', report: 'Report' }[this.form.kind] || 'Activity';
+            const reset = () => {
+                this.form = { ...this.form, households: '', outcome: '', event_id: '', note: '' };
+                this.photo = null;
+                this.$refs.photo && (this.$refs.photo.value = '');
+            };
             const body = new FormData();
-            body.append('uuid', uuid());
-            Object.entries(this.form).forEach(([k, v]) => v !== '' && v !== null && body.append(k, v));
-            body.append('latitude', at.latitude); body.append('longitude', at.longitude);
-            if (at.accuracy != null) body.append('accuracy', at.accuracy);
+            Object.entries(fields).forEach(([k, v]) => body.append(k, v));
             if (this.photo) body.append('photo', this.photo);
             this.formMessage = 'Saving…';
-            const { ok, status, data } = await this.send(config.urls.activities, 'POST', body, true);
+            let res;
+            try {
+                res = await this.send(config.urls.activities, 'POST', body, true);
+            } catch (e) {
+                if (!offline(e)) throw e;
+                // No signal: keep it on the phone (photos need signal, so it goes without one).
+                const hadPhoto = !!this.photo;
+                this.keep('activity', fields, label);
+                reset();
+                this.formMessage = `No signal. Saved on your phone; it will send by itself when you have signal.${hadPhoto ? ' The photo could not be kept.' : ''}`;
+                return;
+            }
+            const { ok, status, data } = res;
             if (status === 422) { this.errors = data.errors || {}; this.formMessage = 'Please check the highlighted answers.'; return; }
             if (!ok) { this.formMessage = data.message || 'Could not save. Try again.'; return; }
             this.activities.unshift(data.activity);
-            this.form = { ...this.form, households: '', outcome: '', event_id: '', note: '' };
-            this.photo = null;
-            this.$refs.photo && (this.$refs.photo.value = '');
+            reset();
             this.formMessage = 'Saved.';
             setTimeout(() => (this.formMessage = ''), 3000);
-        } catch { this.formMessage = 'No connection. Try again when you have signal.'; }
+        } catch { this.formMessage = 'Could not save. Try again.'; }
         finally { this.busy = false; }
+    },
+
+    /** Keep every LGA's wards on the phone while there is signal, so registering works without it. */
+    async cacheWards() {
+        if (!navigator.onLine) return;
+        for (const id of config.lgaIds || []) {
+            if (localStorage.getItem(WARDS_KEY(id))) continue;
+            try { localStorage.setItem(WARDS_KEY(id), JSON.stringify(await this.regGet(config.urls.wards.replace('__ID__', id)))); } catch { return; }
+        }
     },
 
     err(field) { return this.errors[field]?.[0] || ''; },
@@ -221,7 +317,13 @@ export default (config) => ({
         this.reg.ward_id = ''; this.reg.polling_unit_id = ''; this.regWards = []; this.regUnits = [];
         if (!this.reg.lga_id) return;
         this.regLoading = true;
-        try { this.regWards = await this.regGet(config.urls.wards.replace('__ID__', this.reg.lga_id)); } catch { this.regMessage = 'Could not load the wards. Check your signal and choose the LGA again.'; }
+        try {
+            this.regWards = await this.regGet(config.urls.wards.replace('__ID__', this.reg.lga_id));
+            try { localStorage.setItem(WARDS_KEY(this.reg.lga_id), JSON.stringify(this.regWards)); } catch { /* storage full */ }
+        } catch {
+            try { this.regWards = JSON.parse(localStorage.getItem(WARDS_KEY(this.reg.lga_id)) || '[]'); } catch { this.regWards = []; }
+            if (!this.regWards.length) this.regMessage = 'Could not load the wards. Check your signal and choose the LGA again.';
+        }
         finally { this.regLoading = false; }
     },
 
@@ -233,14 +335,44 @@ export default (config) => ({
         finally { this.regLoading = false; }
     },
 
+    /** The checks the server would make, so a registration saved without signal is very unlikely to bounce later. */
+    regCheck() {
+        const e = {};
+        const digits = String(this.reg.phone).replace(/\D/g, '');
+        if (!/\S+\s+\S+/.test(this.reg.name.trim())) e.name = ['Enter their first name and surname.'];
+        if (!/^(0[789][01]\d{8}|234[789][01]\d{8})$/.test(digits)) e.phone = ['Enter a Nigerian mobile number, like 0803 000 0000.'];
+        if (!this.reg.gender) e.gender = ['Choose their gender.'];
+        if (!this.reg.age_range) e.age_range = ['Choose their age range.'];
+        if (!this.reg.lga_id) e.lga_id = ['Choose their LGA.'];
+        if (this.regWards.length && !this.reg.ward_id) e.ward_id = ['Choose their ward.'];
+        if (this.reg.has_pvc === null) e.has_pvc = ['Do they have a PVC?'];
+        if (!this.reg.consent) e.consent = ['Read them the notice and tick the box once they agree.'];
+        return e;
+    },
+
     async registerMember() {
         if (this.regBusy) return;
         this.regBusy = true; this.regErrors = {}; this.regMessage = 'Getting your location…';
         try {
             const at = await this.currentPosition().catch(() => null);
             if (!at) { this.regMessage = 'We could not get your location. Turn on location and try again.'; return; }
+            const body = { ...this.reg, uuid: uuid(), recorded_at: new Date().toISOString(), latitude: at.latitude, longitude: at.longitude };
+            const clearPerson = () => (this.reg = { ...this.reg, name: '', phone: '', gender: '', age_range: '', has_pvc: null, consent: false });
             this.regMessage = 'Saving…';
-            const { ok, status, data } = await this.send(config.urls.register, 'POST', { ...this.reg, latitude: at.latitude, longitude: at.longitude });
+            let res;
+            try {
+                res = await this.send(config.urls.register, 'POST', body);
+            } catch (e) {
+                if (!offline(e)) throw e;
+                const problems = this.regCheck();
+                if (Object.keys(problems).length) { this.regErrors = problems; this.regMessage = 'Please check the highlighted answers.'; return; }
+                this.keep('register', body, `Registration: ${this.reg.name.trim()}`);
+                this.regMessage = `No signal. ${this.reg.name.trim()} is saved on your phone and will be registered by itself when you have signal.`;
+                clearPerson();
+                this.$refs.regName?.focus();
+                return;
+            }
+            const { ok, status, data } = res;
             if (status === 422) { this.regErrors = data.errors || {}; this.regMessage = 'Please check the highlighted answers.'; return; }
             if (!ok) { this.regMessage = data.message || 'Could not save. Try again.'; return; }
             this.registered.unshift(data.member);
@@ -249,7 +381,7 @@ export default (config) => ({
             this.reg = { ...this.reg, name: '', phone: '', gender: '', age_range: '', has_pvc: null, consent: false };
             this.regMessage = `${data.member.name} is registered: ${data.member.member_number}.`;
             this.$refs.regName?.focus();
-        } catch { this.regMessage = 'No connection. Try again when you have signal.'; }
+        } catch { this.regMessage = 'Could not save. Try again.'; }
         finally { this.regBusy = false; }
     },
 });

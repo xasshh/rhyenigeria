@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\CanvasserStatus;
 use App\Enums\Role;
+use App\Models\FieldActivity;
 use App\Models\MemberProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** Canvassers on shift sign up people they meet (often without a smartphone) from the field page. */
@@ -103,5 +105,31 @@ class FieldRegistrationTest extends TestCase
 
         $this->actingAs($ada)->postJson('/membership/field/members', $this->person($geo))->assertCreated();
         $this->actingAs($ada)->postJson('/membership/field/members', $this->person($geo, ['phone' => '08065551235']))->assertStatus(429);
+    }
+
+    public function test_work_saved_without_signal_is_accepted_later_and_never_doubled(): void
+    {
+        $geo = $this->geography();
+        $ada = $this->canvasser($geo['wardA']);
+        $this->onShift($ada);
+        $savedAt = now()->subMinutes(40);
+        $ada->activeShift()->update(['started_at' => now()->subHours(2)]);
+
+        // The shift ended while the phone had no signal; what was saved during it still counts, at the time it happened.
+        $ada->activeShift()->update(['ended_at' => now()->subMinutes(10)]);
+        $uuid = (string) Str::uuid();
+        $this->actingAs($ada)->postJson('/membership/field/activities', ['uuid' => (string) Str::uuid(), 'kind' => 'report', 'note' => 'Saved offline', 'latitude' => 6.6, 'longitude' => 3.34, 'recorded_at' => $savedAt->toIso8601String()])
+            ->assertCreated();
+        $this->assertSame($savedAt->format('Y-m-d H:i'), FieldActivity::firstWhere('note', 'Saved offline')->recorded_at->format('Y-m-d H:i'));
+
+        // A registration sent twice (the first answer was lost) is registered once.
+        $person = $this->person($geo, ['uuid' => $uuid, 'recorded_at' => $savedAt->toIso8601String()]);
+        $this->actingAs($ada)->postJson('/membership/field/members', $person)->assertCreated();
+        $this->actingAs($ada)->postJson('/membership/field/members', $person)->assertCreated()->assertJsonPath('duplicate', true);
+        $this->assertSame(1, User::where('name', 'Musa Bello')->count());
+
+        // Something from a time with no shift is still refused.
+        $this->actingAs($ada)->postJson('/membership/field/activities', ['uuid' => (string) Str::uuid(), 'kind' => 'report', 'note' => 'Too late', 'latitude' => 6.6, 'longitude' => 3.34])
+            ->assertStatus(409);
     }
 }

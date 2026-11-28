@@ -24,6 +24,8 @@
             'units' => route('geo.polling-units', '__ID__'),
         ],
         'registeredToday' => $registeredToday,
+        'userId' => $user->id,
+        'lgaIds' => $lgas->pluck('id')->values(),
     ];
 @endphp
 <x-layouts.app title="Field work">
@@ -58,6 +60,24 @@
         </section>
     @else
         <div x-data="fieldTracker(@js($config))" class="mt-5 space-y-4">
+            {{-- Saved without signal: waiting on the phone, and anything the server turned down --}}
+            <section x-show="outbox.length || failed.length || signedOut" x-cloak class="rounded-2xl border p-4" :class="failed.length ? 'border-red-200 bg-red-50' : 'border-accent/50 bg-amber-soft text-amber-ink'">
+                <p class="font-semibold" x-show="outbox.length">📶 <span x-text="outbox.length"></span> saved on your phone, waiting for signal</p>
+                <p class="mt-1 text-sm" x-show="outbox.length">They send by themselves when you have signal. Keep this page open, or open it again later.</p>
+                <ul class="mt-2 space-y-1 text-sm" x-show="outbox.length">
+                    <template x-for="item in outbox" :key="item.id"><li x-text="'• ' + item.label + ' (saved ' + item.saved + ')'"></li></template>
+                </ul>
+                <p class="mt-2 text-sm font-semibold text-red-700" x-show="signedOut">You were signed out. Sign in again on this phone and the saved items will send.</p>
+                <div x-show="failed.length" class="mt-2">
+                    <p class="font-semibold text-red-800">These could not be saved:</p>
+                    <ul class="mt-1 space-y-2 text-sm text-red-800">
+                        <template x-for="(item, i) in failed" :key="item.id">
+                            <li class="flex items-start justify-between gap-3"><span><strong x-text="item.label"></strong>: <span x-text="item.why"></span></span><button type="button" class="shrink-0 text-xs underline" x-on:click="dismissFailed(i)">OK</button></li>
+                        </template>
+                    </ul>
+                </div>
+            </section>
+
             {{-- Shift --}}
             <section class="overflow-hidden rounded-2xl text-white" :class="onShift ? 'bg-action' : 'bg-forest'">
                 <div class="p-5 sm:p-6">
@@ -254,4 +274,8 @@
             </form>
         </div>
     @endunless
+    {{-- Keep this page on the phone so it opens where there is no signal (public/sw.js). --}}
+    <script>
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    </script>
 </x-layouts.app>

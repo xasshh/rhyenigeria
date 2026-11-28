@@ -12,16 +12,21 @@ use App\Models\Event;
 use App\Models\FieldActivity;
 use App\Models\Lga;
 use App\Models\MemberProfile;
+use App\Models\Shift;
+use App\Models\User;
 use App\Models\Ward;
 use App\Services\Membership\JoinForm;
 use App\Services\Membership\MemberRegistrar;
 use App\Services\Tracking\LocationIngestor;
 use App\Support\NigerianPhone;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 use Illuminate\View\View;
@@ -130,7 +135,8 @@ class FieldWorkController extends Controller
     public function storeActivity(Request $request): JsonResponse
     {
         $user = $this->canvasser($request);
-        $shift = $user->activeShift()->first();
+        $at = $this->happenedAt($request);
+        $shift = $this->shiftAt($user, $at);
         abort_if($shift === null, 409, 'Start a shift before logging activities.');
 
         $data = $request->validate([
@@ -165,7 +171,7 @@ class FieldWorkController extends Controller
             'event_id' => $data['kind'] === FieldActivityKind::EventCheckIn->value ? $data['event_id'] : null,
             'note' => $data['note'] ?? null,
             'accuracy' => $data['accuracy'] ?? null,
-            'recorded_at' => now(),
+            'recorded_at' => $at,
         ]);
         $activity->user_id = $user->id;
         $activity->shift_id = $shift->id;
@@ -189,7 +195,19 @@ class FieldWorkController extends Controller
     public function registerMember(Request $request, MemberRegistrar $registrar): JsonResponse
     {
         $user = $this->canvasser($request);
-        abort_if($user->activeShift()->doesntExist(), 409, 'Start a shift before registering people.');
+        abort_if($this->shiftAt($user, $this->happenedAt($request)) === null, 409, 'Start a shift before registering people.');
+
+        // Saved on the phone without signal and sent again later: never register the same person twice.
+        $replayKey = $request->filled('uuid') && Str::isUuid((string) $request->input('uuid'))
+            ? 'field-register:'.$user->id.':'.strtolower((string) $request->input('uuid'))
+            : null;
+        if ($replayKey && ($done = Cache::get($replayKey)) && ($member = User::with('memberProfile')->find($done))) {
+            return response()->json(['member' => [
+                'name' => $member->name,
+                'member_number' => $member->memberProfile->member_number,
+                'phone' => NigerianPhone::format($member->phone),
+            ], 'duplicate' => true], 201);
+        }
 
         $request->merge([
             'phone' => NigerianPhone::normalise((string) $request->input('phone')) ?? $request->input('phone'),
@@ -225,6 +243,9 @@ class FieldWorkController extends Controller
         ]);
 
         $member = $registrar->registerInField($user, $data);
+        if ($replayKey) {
+            Cache::put($replayKey, $member->id, now()->addDays(14));
+        }
 
         return response()->json(['member' => [
             'name' => $member->name,
@@ -240,6 +261,41 @@ class FieldWorkController extends Controller
         abort_unless($activity->photo_path && ($viewer->id === $activity->user_id || $viewer->canSeeMember($activity->user)), 404);
 
         return response()->file(storage_path('app/private/'.$activity->photo_path), ['Cache-Control' => 'private, max-age=3600']);
+    }
+
+    /**
+     * When the visit or registration happened: now, or for something saved on the phone without signal
+     * and sent later, the time it was saved (up to three days back).
+     */
+    private function happenedAt(Request $request): CarbonImmutable
+    {
+        $sent = $request->input('recorded_at');
+        if (! is_string($sent) || $sent === '') {
+            return CarbonImmutable::now();
+        }
+        try {
+            $at = CarbonImmutable::parse($sent);
+        } catch (\Throwable) {
+            return CarbonImmutable::now();
+        }
+
+        return $at->isFuture() || $at->lessThan(now()->subDays(3)) ? CarbonImmutable::now() : $at;
+    }
+
+    /**
+     * The shift running at that moment, if any. Sent live: the running shift. Saved on the phone and sent
+     * later: the shift it happened in, with two minutes' slack either side for phone clocks.
+     */
+    private function shiftAt(User $user, CarbonImmutable $at): ?Shift
+    {
+        if (! request()->filled('recorded_at')) {
+            return $user->activeShift()->first();
+        }
+
+        return $user->shifts()
+            ->where('started_at', '<=', $at->addMinutes(2))
+            ->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', $at->subMinutes(2)))
+            ->latest('started_at')->first();
     }
 
     private function canvasser(Request $request)
