@@ -123,6 +123,72 @@
             <div class="mt-3 grid gap-3 xl:grid-cols-12">
                 {{-- Live situation map --}}
                 <section class="cc-panel overflow-hidden p-0 xl:col-span-7" aria-label="Live situation map" x-data="commandMap(@js($config))">
+                    {{-- Report on one coordinator or polling unit agent (opened from the map) --}}
+                    <template x-teleport="#cc-root">
+                        <aside x-show="report" x-cloak x-transition.opacity class="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[var(--glow)]/50 bg-[#03110a]/95 shadow-[0_0_60px_rgba(0,0,0,.6)] backdrop-blur" role="dialog" aria-label="Team member report" @keydown.escape.window="closeReport()">
+                            <div class="flex items-start justify-between gap-3 border-b border-[var(--line)] p-5">
+                                <div class="min-w-0">
+                                    <p class="cc-mono text-[11px] font-bold tracking-[0.2em] text-[var(--glow)] uppercase" x-text="report?.role || 'Report'"></p>
+                                    <p class="truncate text-lg font-semibold text-white" x-text="report?.name || 'Loading…'"></p>
+                                    <p class="cc-mono truncate text-xs text-[var(--dim)]" x-text="[report?.area, report?.phone_display].filter(Boolean).join(' · ')"></p>
+                                </div>
+                                <button type="button" @click="closeReport()" class="cc-mono shrink-0 rounded-lg border border-[var(--line)] px-2.5 py-1 text-sm text-[var(--dim)] hover:text-white" aria-label="Close">✕</button>
+                            </div>
+                            <div class="flex-1 space-y-5 overflow-y-auto p-5 text-sm">
+                                <p x-show="reportLoading" class="cc-mono text-[var(--glow)]">Loading report…</p>
+                                <p x-show="reportError" x-text="reportError" class="cc-mono text-[var(--red)]"></p>
+                                <template x-if="report && report.tracking">
+                                    <div class="space-y-5">
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <div class="rounded-lg border border-[var(--line)] p-3"><p class="cc-label">Last signed in</p><p class="mt-1 text-white" x-text="report.last_login || 'Not since this was added'"></p></div>
+                                            <div class="rounded-lg border border-[var(--line)] p-3"><p class="cc-label">Last seen on the map</p><p class="mt-1 text-white" x-text="report.tracking.last_seen ? report.tracking.last_seen + (report.tracking.last_seen_ward ? ' · ' + report.tracking.last_seen_ward : '') : 'Never shared location'"></p></div>
+                                            <div class="rounded-lg border border-[var(--line)] p-3"><p class="cc-label">Registered</p><p class="cc-value mt-1 text-2xl font-bold text-white" x-text="fmt(report.registered.total)"></p><p class="text-xs text-[var(--dim)]" x-text="report.registered.today + ' today · ' + report.registered.last_7_days + ' this week'"></p></div>
+                                            <div class="rounded-lg border border-[var(--line)] p-3"><p class="cc-label">Engaged (30 days)</p><p class="cc-value mt-1 text-2xl font-bold text-white" x-text="fmt(report.engaged.activities)"></p><p class="text-xs text-[var(--dim)]" x-text="fmt(report.engaged.households) + ' households'"></p></div>
+                                        </div>
+                                        <p class="text-xs text-[var(--dim)]">
+                                            <span x-show="report.tracking.on_shift" class="font-bold text-[var(--glow)]">● On shift now · </span>
+                                            <span x-text="report.tracking.shifts + ' shifts, ' + report.tracking.hours + ' hours in the last 30 days'"></span>
+                                            <span x-show="!report.tracking.consented"> · has not turned on location sharing yet</span>
+                                        </p>
+                                        <div x-show="report.days.length">
+                                            <p class="cc-label">Route on the map</p>
+                                            <div class="mt-2 flex flex-wrap gap-1.5">
+                                                <template x-for="d in report.days" :key="d.day">
+                                                    <button type="button" @click="showDay(d.day)" class="cc-mono rounded-full border px-2.5 py-1 text-[11px]" :class="reportDay === d.day ? 'border-[var(--glow)] bg-[var(--glow)]/20 text-white' : 'border-[var(--line)] text-[var(--dim)] hover:text-white'" :title="d.from + ' – ' + d.to" x-text="d.label"></button>
+                                                </template>
+                                            </div>
+                                            <p class="mt-1 text-[11px] text-[var(--dim)]">Blue line: where they went that day. Orange dots: activities they logged.</p>
+                                        </div>
+                                        <div>
+                                            <p class="cc-label">Places they have been (30 days)</p>
+                                            <ul class="mt-2 divide-y divide-[var(--line)]">
+                                                <template x-for="p in report.places" :key="p.place"><li class="flex justify-between gap-3 py-1.5"><span class="text-white" x-text="p.place"></span><span class="cc-mono shrink-0 text-[11px] text-[var(--dim)]" x-text="p.days + (p.days === 1 ? ' day' : ' days') + ' · last ' + p.last"></span></li></template>
+                                            </ul>
+                                            <p x-show="!report.places.length" class="mt-1 text-[var(--dim)]">No movement recorded yet. They appear here once they start a shift in Field work.</p>
+                                        </div>
+                                        <div>
+                                            <p class="cc-label">People they registered</p>
+                                            <ul class="mt-2 divide-y divide-[var(--line)]">
+                                                <template x-for="(m, i) in report.registered.recent" :key="i"><li class="flex justify-between gap-3 py-1.5"><span class="text-white" x-text="m.name + (m.ward ? ' · ' + m.ward : '')"></span><span class="cc-mono shrink-0 text-[11px] text-[var(--dim)]" x-text="m.when"></span></li></template>
+                                            </ul>
+                                            <p x-show="!report.registered.recent.length" class="mt-1 text-[var(--dim)]">Nobody registered by them yet.</p>
+                                        </div>
+                                        <div>
+                                            <p class="cc-label">Engagement logged</p>
+                                            <p class="mt-1 text-xs text-[var(--dim)]" x-show="report.engaged.by_kind.length" x-text="report.engaged.by_kind.map((k) => k.label + ': ' + k.count).join(' · ')"></p>
+                                            <ul class="mt-2 divide-y divide-[var(--line)]">
+                                                <template x-for="(a, i) in report.engaged.recent" :key="i"><li class="py-1.5"><p class="flex justify-between gap-3"><span class="text-white" x-text="a.label + (a.households ? ' · ' + a.households + ' households' : '')"></span><span class="cc-mono shrink-0 text-[11px] text-[var(--dim)]" x-text="a.when"></span></p><p class="text-xs text-[var(--dim)]" x-show="a.note || a.ward" x-text="[a.ward, a.note].filter(Boolean).join(' · ')"></p></li></template>
+                                            </ul>
+                                            <p x-show="!report.engaged.recent.length" class="mt-1 text-[var(--dim)]">No door-to-door visits, events or reports logged yet.</p>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                            <div class="border-t border-[var(--line)] p-4" x-show="report?.phone">
+                                <button type="button" @click="callReport()" class="cc-mono w-full rounded-lg bg-[var(--glow)] py-2.5 text-sm font-bold text-[#04140c] hover:brightness-110">☎ Call <span x-text="report?.name"></span></button>
+                            </div>
+                        </aside>
+                    </template>
                     <div class="relative h-[440px] sm:h-[560px] xl:h-full xl:min-h-[640px]">
                         <div class="absolute inset-0"><div x-ref="canvas" class="h-full w-full"></div></div>
                         <div class="cc-radar pointer-events-none absolute top-1/2 left-1/2 aspect-square w-[130%] -translate-x-1/2 -translate-y-1/2 opacity-40" aria-hidden="true"></div>
@@ -145,7 +211,7 @@
                         <div class="cc-mono absolute bottom-3 left-3 right-14 flex flex-wrap gap-1.5 text-[10px] sm:text-[11px]" x-show="ready" x-cloak>
                             <button type="button" @click="toggle3d()" :class="three ? 'border-[var(--glow)] bg-[var(--glow)]/20 text-white' : 'border-[var(--line)] bg-black/60 text-[var(--dim)]'" class="rounded-full border px-2.5 py-1 tracking-wider uppercase backdrop-blur">3D</button>
                             <button type="button" @click="togglePatrol()" :class="patrol ? 'border-[var(--red)] bg-[var(--red)]/25 text-white' : 'border-[var(--line)] bg-black/60 text-[var(--dim)]'" class="rounded-full border px-2.5 py-1 tracking-wider uppercase backdrop-blur"><span x-text="patrol ? '■ Patrolling' : '▶ Patrol'"></span></button>
-                            @foreach (['incidents' => ['Incidents', '#ff4d4f'], 'agents' => ['Agents', '#2ee59d'], 'team' => ['Coordinators & PU agents', '#f2b705'], 'reports' => ['Field reports', '#fb923c'], 'heat' => ['Members heat', '#22d3ee'], 'pulses' => ['Sign-ups today', '#f2b705']] as $layer => [$label, $dot])
+                            @foreach (['incidents' => ['Incidents', '#ff4d4f'], 'agents' => ['Live on shift', '#2ee59d'], 'team' => ['Coordinators & PU agents', '#f2b705'], 'reports' => ['Field reports', '#fb923c'], 'heat' => ['Members heat', '#22d3ee'], 'pulses' => ['Sign-ups today', '#f2b705']] as $layer => [$label, $dot])
                                 <button type="button" @click="toggleLayer('{{ $layer }}')" :class="layers.{{ $layer }} ? 'border-[var(--glow)]/60 bg-black/60 text-white' : 'border-[var(--line)] bg-black/60 text-[var(--dim)] line-through'" class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 tracking-wider uppercase backdrop-blur"><span class="h-2 w-2 rounded-full" style="background: {{ $dot }}"></span>{{ $label }}</button>
                             @endforeach
                             <button type="button" @click="home()" class="rounded-full border border-[var(--line)] bg-black/60 px-2.5 py-1 tracking-wider text-[var(--dim)] uppercase backdrop-blur hover:text-white">⌂ Reset</button>

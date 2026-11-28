@@ -301,6 +301,10 @@ Alpine.data('commandMap', (config) => {
         patrol: false,
         layers: { heat: true, agents: true, team: true, reports: true, pulses: true, incidents: true },
         teamCounts: {},
+        report: null,
+        reportLoading: false,
+        reportError: '',
+        reportDay: null,
         incidentCount: 0,
         live: { agents: [], activities: [], totals: {} },
         heatCount: 0,
@@ -366,6 +370,7 @@ Alpine.data('commandMap', (config) => {
             map.addSource('agents', { type: 'geojson', data: empty });
             map.addSource('incidents', { type: 'geojson', data: empty });
             map.addSource('team', { type: 'geojson', data: empty });
+            map.addSource('person-trail', { type: 'geojson', data: empty });
 
             const fillColour = ['case', ['>', ['coalesce', ['feature-state', 'total'], 0], 0],
                 ['interpolate', ['linear'], ['coalesce', ['feature-state', 'level'], 0], 0, CC_SCALE[0], 0.25, CC_SCALE[1], 0.5, CC_SCALE[2], 0.75, CC_SCALE[3], 1, CC_SCALE[4]],
@@ -418,6 +423,9 @@ Alpine.data('commandMap', (config) => {
                 layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true },
                 paint: { 'text-color': ['match', ['get', 'kind'], 'agent', '#ddd6fe', '#fde68a'], 'text-halo-color': '#020805', 'text-halo-width': 1.4 },
             });
+            // The route of the person whose report is open.
+            map.addLayer({ id: 'person-trail', type: 'line', source: 'person-trail', filter: ['==', ['get', 'kind'], 'trail'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#22d3ee', 'line-width': 4, 'line-opacity': 0.9 } });
+            map.addLayer({ id: 'person-acts', type: 'circle', source: 'person-trail', filter: ['==', ['get', 'kind'], 'activity'], paint: { 'circle-radius': 6, 'circle-color': '#fb923c', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
             map.addLayer({ id: 'agents-halo', type: 'circle', source: 'agents', paint: { 'circle-radius': 14, 'circle-color': ['get', 'colour'], 'circle-opacity': 0.25, 'circle-blur': 0.4 } });
             map.addLayer({ id: 'agents', type: 'circle', source: 'agents', paint: { 'circle-radius': 6.5, 'circle-color': ['get', 'colour'], 'circle-stroke-width': 2, 'circle-stroke-color': '#020805' } });
 
@@ -639,8 +647,14 @@ Alpine.data('commandMap', (config) => {
                 <p class="cc-pop-sub">${ccEsc(p.status === 'active' ? 'Active' : p.status === 'quiet' ? 'On shift, quiet' : 'Off shift')} · ${ccEsc(seen)}</p>
                 ${p.area && p.area !== 'null' ? `<p class="cc-pop-sub">${ccEsc(p.area)}</p>` : ''}
                 <p class="cc-pop-sub">${ccEsc(p.households)} households · ${ccEsc(p.activities)} reports today</p>
-                ${p.phone && p.phone !== 'null' ? `<a class="cc-pop-btn" href="tel:${ccEsc(p.phone)}" data-dial="${ccEsc(p.id)}">☎ Call</a>` : ''}`;
+                ${p.role && p.role !== 'null' ? `<p class="cc-pop-sub">${ccEsc(p.role)}</p>` : ''}
+                ${p.phone && p.phone !== 'null' ? `<a class="cc-pop-btn" href="tel:${ccEsc(p.phone)}" data-dial="${ccEsc(p.id)}">☎ Call</a>` : ''}
+                <button type="button" class="cc-pop-btn" data-report>📋 Report</button>`;
             const popup = new maplibregl.Popup({ offset: 12, maxWidth: '260px', className: 'cc-pop' }).setLngLat(feature.geometry.coordinates).setHTML(html).addTo(map);
+            popup.getElement().querySelector('[data-report]')?.addEventListener('click', () => {
+                popup.remove();
+                this.openReport(Number(p.id));
+            });
             popup.getElement().querySelector('[data-dial]')?.addEventListener('click', () => {
                 window.dispatchEvent(new CustomEvent('cc-dial', { detail: { payload: { user_id: Number(p.id) } } }));
             });
@@ -655,8 +669,13 @@ Alpine.data('commandMap', (config) => {
                 <p class="cc-pop-sub">${ccEsc(p.role)}</p>
                 ${p.area ? `<p class="cc-pop-sub">${ccEsc(p.area)}</p>` : ''}
                 <p class="cc-pop-sub" style="opacity:.7">${ccEsc(where)}</p>
-                ${phone ? (config.lineEnabled ? `<button type="button" class="cc-pop-btn" data-ring>☎ Call</button>` : `<a class="cc-pop-btn" href="tel:${ccEsc(phone)}" data-dial>☎ Call</a>`) : ''}`;
+                ${phone ? (config.lineEnabled ? `<button type="button" class="cc-pop-btn" data-ring>☎ Call</button>` : `<a class="cc-pop-btn" href="tel:${ccEsc(phone)}" data-dial>☎ Call</a>`) : ''}
+                <button type="button" class="cc-pop-btn" data-report>📋 Report</button>`;
             const popup = new maplibregl.Popup({ offset: 12, maxWidth: '260px', className: 'cc-pop' }).setLngLat(feature.geometry.coordinates).setHTML(html).addTo(map);
+            popup.getElement().querySelector('[data-report]')?.addEventListener('click', () => {
+                popup.remove();
+                this.openReport(Number(p.id));
+            });
             const payload = { user_id: Number(p.id) };
             popup.getElement().querySelector('[data-ring]')?.addEventListener('click', () => {
                 window.dispatchEvent(new CustomEvent('cc-ring', { detail: { payload, name: p.name } }));
@@ -666,6 +685,57 @@ Alpine.data('commandMap', (config) => {
             popup.getElement().querySelector('[data-dial]')?.addEventListener('click', () => {
                 window.dispatchEvent(new CustomEvent('cc-dial', { detail: { payload } }));
             });
+        },
+
+        /** The report on one coordinator or agent: last sign-in, places, people registered and engaged. */
+        async openReport(id) {
+            this.reportLoading = true;
+            this.reportError = '';
+            this.report = { id };
+            try {
+                const res = await fetch(config.person.replace('__ID__', id), { headers: { Accept: 'application/json' } });
+                if (!res.ok) throw new Error();
+                this.report = await res.json();
+                this.showDay(this.report.days[0]?.day ?? null);
+            } catch {
+                this.reportError = 'The report could not be loaded. Try again.';
+            } finally {
+                this.reportLoading = false;
+            }
+        },
+
+        /** Draw their route for one day and fit the map to it. */
+        async showDay(day) {
+            this.reportDay = day;
+            map.getSource('person-trail')?.setData({ type: 'FeatureCollection', features: [] });
+            if (!day || !this.report?.id) return;
+            try {
+                const res = await fetch(`${config.personTrail.replace('__ID__', this.report.id)}?day=${day}`, { headers: { Accept: 'application/json' } });
+                if (!res.ok) return;
+                const trail = await res.json();
+                map.getSource('person-trail')?.setData(trail);
+                const coords = trail.features.flatMap((f) => (f.geometry.type === 'LineString' ? f.geometry.coordinates : [f.geometry.coordinates]));
+                if (coords.length) map.fitBounds(bbox({ coordinates: [coords] }), { padding: 80, maxZoom: 15, duration: 1400 });
+            } catch {
+                /* the report still shows without the route */
+            }
+        },
+
+        closeReport() {
+            this.report = null;
+            this.reportDay = null;
+            map.getSource('person-trail')?.setData({ type: 'FeatureCollection', features: [] });
+        },
+
+        callReport() {
+            if (!this.report?.id) return;
+            if (config.lineEnabled) {
+                window.dispatchEvent(new CustomEvent('cc-ring', { detail: { payload: { user_id: this.report.id }, name: this.report.name } }));
+                document.getElementById('phone-line')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            } else {
+                window.dispatchEvent(new CustomEvent('cc-dial', { detail: { payload: { user_id: this.report.id } } }));
+                window.location.href = `tel:${this.report.phone}`;
+            }
         },
 
         reportPopup(feature) {

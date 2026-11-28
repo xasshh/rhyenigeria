@@ -16,12 +16,12 @@
             ['admin.team.index', 'Field team', 'users', 'admin.team.*'],
             site_feature('empowerment') ? ['admin.empowerment.index', 'Empowerment', 'gift', 'admin.empowerment.*'] : null,
             ['admin.posts.index', 'News & events', 'megaphone', 'admin.posts.*'],
-            ['admin.x-posts.index', 'X posts', 'share', 'admin.x-posts.*'],
-            ['admin.settings.edit', 'Settings', 'cog', 'admin.settings.*'],
+            ['admin.settings.edit', 'Settings', 'cog', 'admin.settings.*|admin.x-posts.*'],
         ],
         $user->isCoordinator() => [
             ['coordinator.dashboard', 'Dashboard', 'chart', 'coordinator.dashboard'],
             $user->isStateCoordinator() ? ['coordinator.command', 'Command centre', 'flag', 'coordinator.command'] : null,
+            ['coordinator.field.show', 'Field work', 'pin', 'coordinator.field.*'],
             ['coordinator.leaderboard', 'Leaderboard', 'trophy', 'coordinator.leaderboard'],
             ['coordinator.live', 'Live map', 'map', 'coordinator.live'],
             ['coordinator.members.index', 'Members', 'users', 'coordinator.members.index|coordinator.members.show'],
@@ -44,7 +44,8 @@
     };
     $nav = array_values(array_filter($nav));
     // A canvasser with a shift running, on any other page: tracking only runs on the Field work page.
-    $shiftRunning = $user->isMember() && ! request()->routeIs('membership.field.*') && $user->activeShift()->exists();
+    $fieldRoute = $user->isCoordinator() ? 'coordinator.field.show' : 'membership.field.show';
+    $shiftRunning = ($user->isMember() || $user->isCoordinator()) && ! request()->routeIs('membership.field.*', 'coordinator.field.*') && $user->activeShift()->exists();
     $isMember = $user->isMember();
     $subtitle = $isMember
         ? ($user->memberProfile?->roleLabel() ?? 'Member').($user->state ? ', '.$user->state->name : '')
@@ -107,7 +108,7 @@
                     <h1 class="font-display text-2xl font-bold tracking-tight sm:text-[28px]">{{ $heading }}</h1>
                 @endif
                 @if ($shiftRunning)
-                    <a href="{{ route('membership.field.show') }}" class="mt-4 flex items-center gap-3 rounded-2xl border border-accent/50 bg-amber-soft p-4 text-sm text-amber-ink">
+                    <a href="{{ route($fieldRoute) }}" class="mt-4 flex items-center gap-3 rounded-2xl border border-accent/50 bg-amber-soft p-4 text-sm text-amber-ink">
                         <span class="h-2.5 w-2.5 animate-pulse rounded-full bg-accent"></span>
                         <span class="flex-1"><strong>Your shift is running.</strong> Location is only shared while the Field work page is open. Tap to go back, or end your shift there.</span>
                         <x-icon name="arrow-right" class="h-4 w-4" />

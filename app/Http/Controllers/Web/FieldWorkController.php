@@ -38,7 +38,7 @@ class FieldWorkController extends Controller
     public function show(Request $request): View
     {
         $user = $request->user()->load('memberProfile', 'state');
-        abort_unless($user->isApprovedCanvasser(), 403, 'Field work is for approved canvassers.');
+        abort_unless($user->canShareLocation(), 403, 'Field work is for approved canvassers and coordinators.');
 
         $shift = $user->activeShift()->first();
 
@@ -245,7 +245,7 @@ class FieldWorkController extends Controller
     private function canvasser(Request $request)
     {
         $user = $request->user()->loadMissing('memberProfile');
-        abort_unless($user->isApprovedCanvasser(), 403, 'Field work is for approved canvassers.');
+        abort_unless($user->canShareLocation(), 403, 'Field work is for approved canvassers and coordinators.');
 
         return $user;
     }

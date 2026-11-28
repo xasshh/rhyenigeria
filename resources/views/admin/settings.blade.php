@@ -1,4 +1,11 @@
 <x-layouts.app title="Settings" heading="Settings">
+    <a href="{{ route('admin.x-posts.index') }}" class="panel mt-5 flex items-center justify-between gap-3 p-5 hover:ring-2 hover:ring-brand/30">
+        <div>
+            <h2 class="font-display text-lg font-bold">X posts</h2>
+            <p class="hint">Choose the posts from X shown on the homepage.</p>
+        </div>
+        <span class="text-brand" aria-hidden="true">→</span>
+    </a>
     <form method="POST" action="{{ route('admin.settings.update') }}" enctype="multipart/form-data" class="mt-5 space-y-4">
         @csrf @method('PUT')
         <section class="panel space-y-4 p-5">

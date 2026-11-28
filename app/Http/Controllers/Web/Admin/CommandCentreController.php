@@ -68,6 +68,8 @@ class CommandCentreController extends Controller
                 'geo' => staff_route('command.geo'),
                 'live' => staff_route('command.live'),
                 'team' => staff_route('command.team'),
+                'person' => staff_route('command.people.show', '__ID__'),
+                'personTrail' => staff_route('command.people.trail', '__ID__'),
                 'lineEnabled' => $voice->isConfigured(),
                 'area' => staff_route('command.area', '__ID__'),
                 'news' => staff_route('command.news'),
@@ -148,7 +150,7 @@ class CommandCentreController extends Controller
 
         return response()->json([
             'agents' => array_map(fn ($c) => [
-                'id' => $c['id'], 'name' => $c['name'], 'area' => $c['seen_ward'] ?? $c['area'], 'status' => $c['status'],
+                'id' => $c['id'], 'name' => $c['name'], 'role' => $c['role'], 'area' => $c['seen_ward'] ?? $c['area'], 'status' => $c['status'],
                 'lat' => $c['position']['latitude'], 'lng' => $c['position']['longitude'],
                 'seen' => $c['seen_minutes_ago'], 'households' => $c['households'], 'activities' => $c['activities'],
                 'phone' => $phones[$c['id']] ?? null,
@@ -185,7 +187,7 @@ class CommandCentreController extends Controller
             ->limit(5000)
             ->get([
                 'users.id', 'users.name', 'users.role', 'users.phone', 'users.state_id', 'users.lga_id', 'users.ward_id',
-                'wards.name as ward', 'lgas.name as lga', 'states.name as state', 'mp.signup_lat', 'mp.signup_lng',
+                'wards.name as ward', 'lgas.name as lga', 'states.name as state', 'mp.signup_lat', 'mp.signup_lng', 'users.pin_lat', 'users.pin_lng',
                 DB::raw('ST_X(ST_PointOnSurface(wards.boundary)) AS ward_lng, ST_Y(ST_PointOnSurface(wards.boundary)) AS ward_lat'),
                 DB::raw('ST_X(ST_PointOnSurface(lgas.boundary)) AS lga_lng, ST_Y(ST_PointOnSurface(lgas.boundary)) AS lga_lat'),
                 DB::raw('ST_X(ST_PointOnSurface(states.boundary)) AS state_lng, ST_Y(ST_PointOnSurface(states.boundary)) AS state_lat'),
@@ -198,6 +200,7 @@ class CommandCentreController extends Controller
 
             [$lng, $lat, $exact] = match (true) {
                 $kind === 'agent' && $r->signup_lat !== null && $r->signup_lng !== null => [(float) $r->signup_lng, (float) $r->signup_lat, true],
+                $kind !== 'agent' && $r->pin_lat !== null && $r->pin_lng !== null => [(float) $r->pin_lng, (float) $r->pin_lat, true],
                 $r->ward_lat !== null => [(float) $r->ward_lng, (float) $r->ward_lat, false],
                 $r->lga_lat !== null => [(float) $r->lga_lng, (float) $r->lga_lat, false],
                 $r->state_lat !== null => [(float) $r->state_lng, (float) $r->state_lat, false],

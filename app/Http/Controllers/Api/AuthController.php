@@ -28,7 +28,7 @@ class AuthController extends Controller
         abort_unless($user->is_active, 403, 'This account has been deactivated.');
 
         return response()->json([
-            'token' => $user->createToken($data['device_name'])->plainTextToken,
+            'token' => tap($user->createToken($data['device_name'])->plainTextToken, fn () => $user->forceFill(['last_login_at' => now()])->saveQuietly()),
             'token_type' => 'Bearer',
             'user' => self::present($user),
         ]);

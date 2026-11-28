@@ -1,5 +1,6 @@
 @php
     $tz = config('membership.timezone');
+    $fp = auth()->user()->isCoordinator() ? 'coordinator.field.' : 'membership.field.';
     $config = [
         'csrf' => csrf_token(),
         'onShift' => $shift !== null,
@@ -14,11 +15,11 @@
             'time' => $a->recorded_at->setTimezone($tz)->format('g:ia'),
         ])->values(),
         'urls' => [
-            'start' => route('membership.field.shift.start'),
-            'end' => route('membership.field.shift.end'),
-            'locations' => route('membership.field.locations'),
-            'activities' => route('membership.field.activities.store'),
-            'register' => route('membership.field.members.store'),
+            'start' => route($fp.'shift.start'),
+            'end' => route($fp.'shift.end'),
+            'locations' => route($fp.'locations'),
+            'activities' => route($fp.'activities.store'),
+            'register' => route($fp.'members.store'),
             'wards' => route('geo.wards', '__ID__'),
             'units' => route('geo.polling-units', '__ID__'),
         ],
@@ -45,7 +46,7 @@
                     <li class="flex gap-3"><x-icon :name="$icon" class="mt-0.5 text-brand" /><span>{!! $text !!}</span></li>
                 @endforeach
             </ul>
-            <form method="POST" action="{{ route('membership.field.consent.accept') }}" class="mt-5 space-y-4">
+            <form method="POST" action="{{ route($fp.'consent.accept') }}" class="mt-5 space-y-4">
                 @csrf
                 <label class="flex items-start gap-3 rounded-xl border border-brand/25 bg-brand/5 p-4">
                     <input type="checkbox" name="accepted" value="1" class="mt-1 h-5 w-5 shrink-0 rounded accent-brand" required>
@@ -247,7 +248,7 @@
                 <p class="mt-3 text-sm text-neutral-500" x-show="!activities.length">Nothing logged yet today.</p>
             </section>
 
-            <form method="POST" action="{{ route('membership.field.consent.withdraw') }}" x-data x-on:submit="if (!confirm('Stop sharing your location and withdraw your consent?')) $event.preventDefault()">
+            <form method="POST" action="{{ route($fp.'consent.withdraw') }}" x-data x-on:submit="if (!confirm('Stop sharing your location and withdraw your consent?')) $event.preventDefault()">
                 @csrf @method('DELETE')
                 <button class="text-sm font-medium text-red-700 hover:underline">Withdraw my consent to location sharing</button>
             </form>

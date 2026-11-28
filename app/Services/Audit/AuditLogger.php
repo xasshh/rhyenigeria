@@ -26,6 +26,8 @@ class AuditLogger
 
     public const COMMAND_CALL_PLACED = 'command_centre.call_placed';
 
+    public const COMMAND_PERSON_VIEWED = 'command_centre.person_viewed';
+
     public const INCIDENT_VIEWED = 'incident.viewed';
 
     public const INCIDENT_UPDATED = 'incident.updated';

@@ -15,6 +15,32 @@
             <x-stat :label="site_term('Canvassers')" :value="$summary['canvassers_approved']" :hint="number_format($summary['canvassers_pending']).' pending'" :tone="$summary['canvassers_pending'] ? 'warn' : 'default'" />
         </div>
 
+        @if (auth()->user()->isCoordinator())
+            @php $me = auth()->user(); $pinned = $me->pinned_at !== null; @endphp
+            <section x-data="locationPin" @class(['mt-4 rounded-2xl p-5', 'border border-accent/50 bg-amber-soft text-amber-ink' => ! $pinned, 'panel' => $pinned])>
+                <div class="flex items-start gap-4">
+                    <span @class(['flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', 'bg-white text-action' => ! $pinned, 'bg-brand/10 text-brand' => $pinned])><x-icon name="pin" /></span>
+                    <div class="min-w-0 flex-1">
+                        @if ($pinned)
+                            <h2 class="font-display font-bold">Your location is pinned</h2>
+                            <p class="mt-1 text-sm text-neutral-600">Pinned {{ $me->pinned_at->setTimezone(config('membership.timezone'))->format('j M Y') }}. The command centre sees you at this spot on its map. Moved base? Pin it again.</p>
+                        @else
+                            <h2 class="font-display font-bold">Pin your location</h2>
+                            <p class="mt-1 text-sm">Tap once from where you are based (your office or home in your area) so the command centre can see you on its map. It is one point and only changes when you pin again.</p>
+                        @endif
+                        <p class="mt-2 text-sm font-medium" x-show="message" x-text="message" x-cloak :class="status === 'error' ? 'text-red-700' : ''"></p>
+                        <form method="POST" action="{{ route('coordinator.pin') }}" x-ref="form" class="mt-3 flex flex-wrap items-center gap-3">
+                            @csrf
+                            <input type="hidden" name="latitude" x-ref="lat">
+                            <input type="hidden" name="longitude" x-ref="lng">
+                            <button type="button" class="{{ $pinned ? 'btn-ghost' : 'btn-primary' }} btn-sm" x-on:click="pin" :disabled="status === 'busy'"><x-icon name="pin" class="h-4 w-4" /> {{ $pinned ? 'Update my pin' : 'Pin my location' }}</button>
+                            <a href="{{ route('coordinator.field.show') }}" class="text-sm font-medium text-brand hover:underline">Going out? Start a shift in Field work →</a>
+                        </form>
+                    </div>
+                </div>
+            </section>
+        @endif
+
         @if (! empty($standing['rank']))
             <a href="{{ route('coordinator.leaderboard') }}#my-state" class="mt-4 flex items-center gap-3 rounded-2xl border border-brand/30 bg-brand/5 p-4 text-sm text-brand-dark hover:bg-brand/10">
                 <x-icon name="trophy" /> <span class="flex-1">{{ $standing['name'] }} is <strong>#{{ $standing['rank'] }} of {{ $standing['of'] }}</strong> states by members. See the leaderboard.</span> <x-icon name="arrow-right" class="h-4 w-4" />

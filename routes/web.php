@@ -7,6 +7,7 @@ use App\Http\Controllers\Web\Admin\CommandCentreController;
 use App\Http\Controllers\Web\Admin\CoordinatorController;
 use App\Http\Controllers\Web\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Web\Admin\IncidentDeskController;
+use App\Http\Controllers\Web\Admin\PersonReportController;
 use App\Http\Controllers\Web\Admin\PhoneLineController;
 use App\Http\Controllers\Web\Admin\SettingsController;
 use App\Http\Controllers\Web\Admin\SlideController;
@@ -119,6 +120,18 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('activities', 'storeActivity')->middleware('throttle:60,1')->name('activities.store');
         Route::post('members', 'registerMember')->middleware('throttle:field-register')->name('members.store');
     });
+    // The same Field work page for coordinators: shifts, live location while on shift, activities, registering people.
+    Route::middleware(['role:coordinator', 'password.changed'])->prefix('coordinator/field')->name('coordinator.field.')->controller(FieldWorkController::class)->group(function () {
+        Route::get('/', 'show')->name('show');
+        Route::post('consent', 'acceptConsent')->name('consent.accept');
+        Route::delete('consent', 'withdrawConsent')->name('consent.withdraw');
+        Route::post('shift', 'startShift')->name('shift.start');
+        Route::delete('shift', 'endShift')->name('shift.end');
+        Route::post('locations', 'locations')->middleware('throttle:locations')->name('locations');
+        Route::post('activities', 'storeActivity')->middleware('throttle:60,1')->name('activities.store');
+        Route::post('members', 'registerMember')->middleware('throttle:field-register')->name('members.store');
+    });
+    Route::post('coordinator/pin', [DashboardController::class, 'pin'])->middleware(['role:coordinator', 'throttle:20,1'])->name('coordinator.pin');
     Route::get('field/activities/{activity}/photo', [FieldWorkController::class, 'photo'])->name('field.activities.photo');
 
     // Pages coordinators and super admins share. Every query is scoped to the viewer.
@@ -160,6 +173,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('command/geo', [CommandCentreController::class, 'geo'])->name('command.geo');
         Route::get('command/live', [CommandCentreController::class, 'live'])->middleware('throttle:60,1')->name('command.live');
         Route::get('command/team', [CommandCentreController::class, 'team'])->middleware('throttle:30,1')->name('command.team');
+        Route::get('command/people/{person}', [PersonReportController::class, 'show'])->middleware('throttle:60,1')->name('command.people.show');
+        Route::get('command/people/{person}/trail', [PersonReportController::class, 'trail'])->middleware('throttle:60,1')->name('command.people.trail');
         Route::get('command/area/{id}', [CommandCentreController::class, 'area'])->whereNumber('id')->middleware('throttle:60,1')->name('command.area');
         Route::get('command/news', [CommandCentreController::class, 'news'])->middleware('throttle:30,1')->name('command.news');
         Route::get('command/incidents', [IncidentDeskController::class, 'index'])->middleware('throttle:120,1')->name('command.incidents');

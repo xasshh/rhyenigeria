@@ -47,6 +47,10 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'must_change_password' => 'boolean',
             'tracking_consent_accepted_at' => 'datetime',
+            'last_login_at' => 'datetime',
+            'pinned_at' => 'datetime',
+            'pin_lat' => 'decimal:6',
+            'pin_lng' => 'decimal:6',
         ];
     }
 
@@ -164,6 +168,12 @@ class User extends Authenticatable
     public function isApprovedCanvasser(): bool
     {
         return $this->isMember() && (bool) $this->memberProfile?->isApprovedCanvasser();
+    }
+
+    /** Who uses the Field work page (shifts, live location, logging activities): approved canvassers and coordinators. */
+    public function canShareLocation(): bool
+    {
+        return $this->isApprovedCanvasser() || $this->isCoordinator();
     }
 
     public function hasAcceptedTrackingConsent(): bool

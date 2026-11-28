@@ -3,6 +3,7 @@
 namespace App\Services\Tracking;
 
 use App\Enums\FieldActivityKind;
+use App\Enums\Role;
 use App\Models\FieldActivity;
 use App\Models\State;
 use App\Models\User;
@@ -112,9 +113,22 @@ class LiveOperations
     /** @return list<int> */
     private function canvasserIds(User $viewer, ?int $stateId): array
     {
-        return User::query()->canvassersVisibleTo($viewer)
+        $canvassers = User::query()->canvassersVisibleTo($viewer)
             ->when($viewer->isSuperAdmin() && $stateId, fn ($q) => $q->where('users.state_id', $stateId))
-            ->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+            ->pluck('users.id');
+
+        // Coordinators share their location on shift too: super admins see them all (in the site's state),
+        // a coordinator sees the coordinators under them in their own area.
+        $level = $viewer->isSuperAdmin() ? null : $viewer->areaLevel();
+        $coordinators = $viewer->isSuperAdmin() || $level
+            ? User::query()->where('role', Role::Coordinator->value)->where('is_active', true)->whereKeyNot($viewer->id)
+                ->whereNotNull('tracking_consent_accepted_at') // only those who turned on location sharing in Field work
+                ->when($level, fn ($q) => $q->where($level->column(), $viewer->getAttribute($level->column())))
+                ->when($viewer->isSuperAdmin() && $stateId, fn ($q) => $q->where('state_id', $stateId))
+                ->pluck('id')
+            : collect();
+
+        return $canvassers->merge($coordinators)->map(fn ($id) => (int) $id)->unique()->values()->all();
     }
 
     /**
@@ -146,7 +160,7 @@ class LiveOperations
                 SELECT user_id, count(*) AS activities, coalesce(sum(households), 0) AS households
                 FROM field_activities WHERE user_id IN ({$in}) AND recorded_at >= ? GROUP BY user_id
             )
-            SELECT u.id, u.name, u.phone, l.name AS lga, w.name AS ward,
+            SELECT u.id, u.name, u.phone, u.role, u.lga_id AS home_lga, u.ward_id AS home_ward, l.name AS lga, w.name AS ward,
                    s.started_at AS shift_started_at,
                    ST_Y(ap.location) AS latitude, ST_X(ap.location) AS longitude, ap.accuracy, ap.recorded_at AS seen_at,
                    pw.name AS seen_ward,
@@ -180,6 +194,9 @@ class LiveOperations
             return [
                 'id' => (int) $r->id,
                 'name' => $r->name,
+                'role' => $r->role === Role::Coordinator->value
+                    ? ($r->home_ward ? 'Ward coordinator' : ($r->home_lga ? 'LGA coordinator' : 'State coordinator'))
+                    : site_term('Canvasser'),
                 'area' => collect([$r->ward, $r->lga])->filter()->implode(', ') ?: null,
                 'on_shift' => $onShift,
                 'status' => $status,

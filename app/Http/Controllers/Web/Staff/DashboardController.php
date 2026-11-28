@@ -8,6 +8,7 @@ use App\Services\Geo\AreaMap;
 use App\Services\Membership\Leaderboard;
 use App\Services\Membership\MemberDirectory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -21,6 +22,23 @@ class DashboardController extends Controller
 
         return $this->render($directory, $directory->query($viewer), $viewer->ward?->name ?? $viewer->lga?->name ?? $viewer->state?->name, $viewer->state_id === null, null, $viewer->state ? $map->lgas($viewer->state) : null)
             ->with('standing', (collect($states)->firstWhere('id', $viewer->state_id) ?? []) + ['of' => count($states)]);
+    }
+
+    /** A coordinator pins where they are based, so they show at that spot on the command centre map. */
+    public function pin(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        $request->user()->forceFill([
+            'pin_lat' => round((float) $data['latitude'], 6),
+            'pin_lng' => round((float) $data['longitude'], 6),
+            'pinned_at' => now(),
+        ])->save();
+
+        return back()->with('status', 'Your location is pinned. Thank you.');
     }
 
     public function state(Request $request, State $state, MemberDirectory $directory, AreaMap $map): View

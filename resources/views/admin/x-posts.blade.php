@@ -1,5 +1,6 @@
 <x-layouts.app title="X posts">
     <div>
+        <a href="{{ route('admin.settings.edit') }}" class="text-sm font-medium text-brand hover:underline">← Settings</a>
         <h1 class="font-display text-2xl font-bold tracking-tight sm:text-[28px]">X posts</h1>
         <p class="mt-1 text-sm text-neutral-600">
             Posts from X (Twitter) shown on <a href="{{ route('home') }}#x-feed" class="font-medium text-brand underline" target="_blank">the homepage</a>, newest first: {{ \App\Models\XPost::HOMEPAGE_COUNT }} at a time, with a Load more button for the rest (up to {{ \App\Models\XPost::HOMEPAGE_MAX }}).
