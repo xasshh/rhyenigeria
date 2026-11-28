@@ -68,6 +68,8 @@ Route::middleware('guest')->group(function () {
 Route::post('logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
 Route::middleware(['auth', 'active'])->group(function () {
+    // Where a coordinator or polling unit agent was when they signed in (sent once by the page after sign-in).
+    Route::post('login-location', [AuthController::class, 'loginLocation'])->middleware('throttle:10,1')->name('login-location');
     // Staff given a temporary password choose their own first.
     Route::get('account/password', [AccountPasswordController::class, 'edit'])->name('account.password');
     Route::put('account/password', [AccountPasswordController::class, 'update'])->name('account.password.update');

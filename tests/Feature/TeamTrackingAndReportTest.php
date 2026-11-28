@@ -132,6 +132,30 @@ class TeamTrackingAndReportTest extends TestCase
         $this->assertNotNull(collect($pins->json('team'))->firstWhere('properties.name', 'Ward Lead')['properties']['report']);
     }
 
+    public function test_coordinators_share_where_they_signed_in_once_and_the_report_names_the_place(): void
+    {
+        $geo = $this->geography();
+        DB::update('UPDATE lgas SET boundary = ST_Multi(ST_MakeEnvelope(3.3, 6.5, 3.4, 6.7, 4326)) WHERE id = ?', [$geo['lga']->id]);
+        $lead = User::factory()->coordinator($geo['wardA'])->create(['password' => 'secret-pass-123', 'must_change_password' => false]);
+
+        // Signing in flags the next page to ask for the location once.
+        $this->post('/login', ['email' => $lead->email, 'password' => 'secret-pass-123'])->assertSessionHas('locate_login');
+        $this->followingRedirects()->get('/coordinator')->assertSee('login-location', false);
+
+        $this->postJson('/login-location', ['latitude' => 6.6, 'longitude' => 3.34, 'accuracy' => 15])->assertOk()->assertJsonPath('saved', true);
+        // A second send for the same sign-in is ignored.
+        $this->postJson('/login-location', ['latitude' => 9.0, 'longitude' => 7.0])->assertJsonPath('saved', false);
+
+        $report = $this->actingAs(User::factory()->superAdmin()->create())->getJson("/admin/command/people/{$lead->id}")->assertOk();
+        $this->assertStringContainsString($geo['wardA']->name, $report->json('login_location.place'));
+        $this->assertTrue($report->json('login_location.latest'));
+
+        // Ordinary members are never asked.
+        $member = User::factory()->member($geo['wardA'])->create();
+        MemberProfile::factory()->for($member)->create();
+        $this->actingAs($member)->postJson('/login-location', ['latitude' => 6.6, 'longitude' => 3.34])->assertForbidden();
+    }
+
     public function test_x_posts_live_under_settings(): void
     {
         $admin = User::factory()->superAdmin()->create();

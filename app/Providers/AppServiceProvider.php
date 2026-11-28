@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -19,7 +20,13 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // When each person last signed in, for the command centre's report on them.
-        Event::listen(Login::class, fn (Login $event) => $event->user->forceFill(['last_login_at' => now()])->saveQuietly());
+        // Coordinators and polling unit agents are also asked once, on the next page, where they are.
+        Event::listen(Login::class, function (Login $event) {
+            $event->user->forceFill(['last_login_at' => now()])->saveQuietly();
+            if ($event->user instanceof User && $event->user->canShareLocation() && request()->hasSession()) {
+                request()->session()->flash('locate_login', true);
+            }
+        });
 
         // Location batches: limited per agent, not per IP, because many agents
         // can share one mobile network address.

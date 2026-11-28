@@ -29,6 +29,9 @@
         <h2 id="location">Location sharing for {{ site_term('canvassers') }}</h2>
         <p>Approved {{ site_term('canvassers') }} can choose to share their location while they work. It is off until the {{ site_term('canvasser') }} agrees on their Field work page, and even then it is recorded only between a <em>Start shift</em> and <em>End shift</em> that they press themselves, while that page is open. We record the phone's GPS position about once a minute while they move, its accuracy and the time, and the visits, check-ins and reports they log, with an optional photo. Their state coordinator and the national team can see this to plan activities and keep canvassers safe. Positions are deleted after {{ config('tracking.retention_days') }} days; logged activities are kept as campaign records. Ordinary members are never tracked. A canvasser can withdraw at any time, which stops location sharing immediately.</p>
 
+        <h2 id="sign-in-location">Location when coordinators and {{ site_term('canvassers') }} sign in</h2>
+        <p>When a coordinator or {{ site_term('canvasser') }} signs in, their phone asks once to share its location. If they allow it, we keep only the most recent sign-in position, its accuracy and the time, replacing it at each sign-in. The national team and their state coordinator can see it. Saying no does not stop anyone signing in. Ordinary members are never asked.</p>
+
         <h2>What we never do</h2>
         <p>We <strong>never sell</strong> your data, and we do not share it with third parties for their own purposes.</p>
 

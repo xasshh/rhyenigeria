@@ -40,6 +40,7 @@
             </div>
             <label class="flex items-center gap-3 text-[16px] text-ink"><input type="checkbox" name="remember" value="1" class="h-5 w-5 rounded accent-action" checked> Keep me signed in on this phone</label>
             <button class="btn-action w-full text-[17px]">Sign in <x-icon name="arrow-right" class="h-4 w-4" /></button>
+            <p class="text-sm text-neutral-500">Coordinators and {{ site_term('canvassers') }}: when you sign in, your phone asks once to share your location so the campaign team can see where you signed in from. See the <a href="{{ route('privacy') }}#location" class="underline">privacy notice</a>.</p>
         </form>
 
         <div class="mt-8 flex items-center gap-4 text-[15px] text-neutral-600">

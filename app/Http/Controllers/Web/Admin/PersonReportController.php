@@ -78,6 +78,15 @@ class PersonReportController extends Controller
         $position = DB::table('agent_positions')->leftJoin('wards', 'wards.id', '=', 'agent_positions.ward_id')
             ->where('user_id', $person->id)->first(['agent_positions.recorded_at', 'wards.name as ward']);
 
+        // Where they signed in from: the LGA and ward the sign-in position falls in.
+        $loginPlace = $person->login_lat === null ? null : DB::selectOne(<<<'SQL'
+            SELECT l.name AS lga, w.name AS ward
+            FROM (SELECT ST_SetSRID(ST_MakePoint(?, ?), 4326) AS p) pt
+            LEFT JOIN lgas l ON ST_Contains(l.boundary, pt.p)
+            LEFT JOIN wards w ON w.boundary IS NOT NULL AND ST_Contains(w.boundary, pt.p)
+            LIMIT 1
+            SQL, [(float) $person->login_lng, (float) $person->login_lat]);
+
         $registered = MemberProfile::query()->where('registered_by_user_id', $person->id);
         $recentRegistered = (clone $registered)->join('users', 'users.id', '=', 'member_profiles.user_id')
             ->leftJoin('wards', 'wards.id', '=', 'users.ward_id')
@@ -96,6 +105,15 @@ class PersonReportController extends Controller
             'phone' => $person->phone,
             'phone_display' => NigerianPhone::format($person->phone),
             'last_login' => $when($person->last_login_at),
+            'login_location' => $person->login_lat === null ? null : [
+                'place' => collect([$loginPlace?->ward, $loginPlace?->lga])->filter()->implode(', ') ?: 'Outside the mapped areas',
+                'when' => $when($person->login_located_at),
+                'lat' => (float) $person->login_lat,
+                'lng' => (float) $person->login_lng,
+                'accuracy' => $person->login_accuracy === null ? null : (int) $person->login_accuracy,
+                // Only meaningful when it belongs to the latest sign-in.
+                'latest' => $person->last_login_at === null || $person->login_located_at?->greaterThanOrEqualTo($person->last_login_at->copy()->subMinute()),
+            ],
             'joined' => $person->created_at?->setTimezone($tz)->format('j M Y'),
             'tracking' => [
                 'consented' => $person->hasAcceptedTrackingConsent(),

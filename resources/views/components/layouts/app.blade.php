@@ -131,4 +131,17 @@
             @endforeach
         </nav>
     @endif
+    @if (session('locate_login'))
+        {{-- Asked once, straight after a coordinator or polling unit agent signs in (see the sign-in page notice). --}}
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                if (!navigator.geolocation) return;
+                navigator.geolocation.getCurrentPosition((p) => fetch(@js(route('login-location')), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) },
+                    body: JSON.stringify({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
+                }).catch(() => {}), () => {}, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+            });
+        </script>
+    @endif
 </x-layouts.base>

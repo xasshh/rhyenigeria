@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Support\NigerianPhone;
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -62,6 +63,35 @@ class AuthController extends Controller
         }
 
         return redirect()->intended($user->homeRoute());
+    }
+
+    /**
+     * The one-off position the page sends after a coordinator or polling unit agent signs in. Only kept
+     * within ten minutes of that sign-in and once per sign-in, so it always describes where they signed in.
+     */
+    public function loginLocation(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->canShareLocation(), 403);
+
+        $data = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+        ]);
+
+        $fresh = $user->last_login_at?->greaterThan(now()->subMinutes(10))
+            && ($user->login_located_at === null || $user->login_located_at->lessThan($user->last_login_at));
+        if ($fresh) {
+            $user->forceFill([
+                'login_lat' => round((float) $data['latitude'], 6),
+                'login_lng' => round((float) $data['longitude'], 6),
+                'login_accuracy' => isset($data['accuracy']) ? round((float) $data['accuracy']) : null,
+                'login_located_at' => now(),
+            ])->saveQuietly();
+        }
+
+        return response()->json(['saved' => (bool) $fresh]);
     }
 
     public function logout(Request $request): RedirectResponse

@@ -49,6 +49,7 @@ class User extends Authenticatable
             'tracking_consent_accepted_at' => 'datetime',
             'last_login_at' => 'datetime',
             'pinned_at' => 'datetime',
+            'login_located_at' => 'datetime',
             'pin_lat' => 'decimal:6',
             'pin_lng' => 'decimal:6',
         ];
