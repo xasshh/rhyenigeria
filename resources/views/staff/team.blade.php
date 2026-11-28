@@ -49,7 +49,7 @@
                     @endphp
                     <li class="flex flex-wrap items-center gap-3 p-4">
                         <div class="min-w-0 flex-1">
-                            <p class="font-semibold">{{ $person->name }}
+                            <p class="font-semibold"><a href="{{ staff_route('people.report', $person) }}" class="text-brand-dark hover:underline">{{ $person->name }}</a>
                                 <span class="badge bg-brand/10 text-brand-dark">{{ $types[$kind] }}</span>
                                 @unless ($person->is_active)<span class="badge bg-red-50 text-red-700">Deactivated</span>@endunless
                                 @if ($person->must_change_password)<span class="badge bg-amber-50 text-amber-800">Not signed in yet</span>@endif

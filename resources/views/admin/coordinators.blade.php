@@ -6,7 +6,7 @@
                 @forelse ($coordinators as $c)
                     <li class="flex flex-wrap items-center gap-3 p-4">
                         <div class="min-w-0 flex-1">
-                            <p class="font-semibold">{{ $c->name }} @unless ($c->is_active)<span class="badge bg-red-50 text-red-700">Deactivated</span>@endunless</p>
+                            <p class="font-semibold"><a href="{{ route('admin.people.report', $c) }}" class="text-brand-dark hover:underline">{{ $c->name }}</a> @unless ($c->is_active)<span class="badge bg-red-50 text-red-700">Deactivated</span>@endunless</p>
                             <p class="text-sm break-all text-neutral-600">{{ $c->email }} · {{ NigerianPhone::format($c->phone) }}</p>
                             <p class="text-xs text-neutral-500">{{ $c->ward?->name ?? $c->lga?->name ?? $c->state?->name ?? 'No area' }}</p>
                         </div>

@@ -353,6 +353,9 @@ Alpine.data('commandMap', (config) => {
                 this.loadLive();
                 this.loadPins();
                 this.loadTeam();
+                // Opened from a report page ("show on the map"): open that person's report straight away.
+                const wanted = Number(new URLSearchParams(window.location.search).get('report'));
+                if (wanted) this.openReport(wanted);
                 setInterval(() => document.hidden || this.loadTeam(), 300000);
                 setInterval(() => document.hidden || this.loadLive(), 15000);
                 setInterval(() => document.hidden || this.loadPins(), 300000);

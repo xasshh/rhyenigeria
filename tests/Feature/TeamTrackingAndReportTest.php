@@ -96,6 +96,23 @@ class TeamTrackingAndReportTest extends TestCase
         $this->actingAs($admin)->getJson("/admin/command/people/{$member->id}")->assertNotFound();
     }
 
+    public function test_coordinator_names_open_their_report_page(): void
+    {
+        $geo = $this->geography();
+        $admin = User::factory()->superAdmin()->create();
+        $stateLead = User::factory()->coordinator($geo['otherState'])->create(['name' => 'Far State Lead']);
+        $wardLead = User::factory()->coordinator($geo['wardA'])->create(['name' => 'Ward Lead']);
+
+        $this->actingAs($admin)->get('/admin/coordinators')->assertOk()->assertSee('/admin/people/'.$stateLead->id, false);
+        $this->actingAs($admin)->get('/admin/people/'.$stateLead->id)->assertOk()->assertSee('Far State Lead')->assertSee('Last signed in');
+
+        // A state coordinator sees reports on their own state's team only.
+        $myStateLead = User::factory()->coordinator($geo['state'])->create();
+        $this->actingAs($myStateLead)->get('/coordinator/team')->assertOk()->assertSee('/coordinator/people/'.$wardLead->id, false);
+        $this->actingAs($myStateLead)->get('/coordinator/people/'.$wardLead->id)->assertOk();
+        $this->actingAs($myStateLead)->get('/coordinator/people/'.$stateLead->id)->assertNotFound();
+    }
+
     public function test_x_posts_live_under_settings(): void
     {
         $admin = User::factory()->superAdmin()->create();

@@ -16,6 +16,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 /**
  * The command centre's report on one coordinator or polling unit agent: when they last signed in,
@@ -29,6 +30,23 @@ class PersonReportController extends Controller
     public function show(Request $request, User $person, AuditLogger $audit): JsonResponse
     {
         $this->authorizeView($request, $person);
+        $audit->record($request, AuditLogger::COMMAND_PERSON_VIEWED, $person);
+
+        return response()->json($this->report($person))->setPrivate();
+    }
+
+    /** The same report as a page, opened from the coordinators and field team lists. */
+    public function page(Request $request, User $person, AuditLogger $audit): View
+    {
+        $this->authorizeView($request, $person);
+        $audit->record($request, AuditLogger::COMMAND_PERSON_VIEWED, $person);
+
+        return view('staff.person-report', ['r' => $this->report($person), 'person' => $person]);
+    }
+
+    /** @return array<string, mixed> */
+    private function report(User $person): array
+    {
         $person->load('state:id,name', 'lga:id,name', 'ward:id,name', 'memberProfile');
         $tz = config('membership.timezone');
         $since = now()->subDays(self::DAYS);
@@ -70,9 +88,7 @@ class PersonReportController extends Controller
         $byKind = (clone $activities)->selectRaw('kind, count(*) AS n, coalesce(sum(households), 0) AS households')->groupBy('kind')->get();
         $recentActivities = (clone $activities)->with('ward:id,name')->latest('recorded_at')->limit(8)->get();
 
-        $audit->record($request, AuditLogger::COMMAND_PERSON_VIEWED, $person);
-
-        return response()->json([
+        return [
             'id' => $person->id,
             'name' => $person->name,
             'role' => self::roleLabel($person),
@@ -122,7 +138,7 @@ class PersonReportController extends Controller
                     'when' => $when($a->recorded_at),
                 ]),
             ],
-        ])->setPrivate();
+        ];
     }
 
     /** Their route on one day (?day=YYYY-MM-DD, Nigeria time), plus that day's activities, for the map. */
@@ -158,13 +174,14 @@ class PersonReportController extends Controller
         return ucfirst(site_term('canvasser'));
     }
 
-    /** Coordinators and approved canvassers in the command centre's state (all of them on the national site). */
+    /** Coordinators and approved canvassers: any of them for a super admin, their own state's for a state coordinator. */
     private function authorizeView(Request $request, User $person): void
     {
-        $state = CommandScope::state($request->user());
+        $viewer = $request->user();
         $isTeam = $person->role === Role::Coordinator
             || ($person->role === Role::Member && $person->memberProfile?->canvasser_status === CanvasserStatus::Approved);
+        $inScope = $viewer->isSuperAdmin() || $person->state_id === CommandScope::state($viewer)?->id;
 
-        abort_unless($isTeam && $person->id !== $request->user()->id && (! $state || $person->state_id === $state->id), 404);
+        abort_unless($isTeam && $person->id !== $viewer->id && $inScope, 404);
     }
 }
