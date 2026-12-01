@@ -28,7 +28,8 @@ $brands = [
         ],
         // Optional parts of the site this brand uses.
         // agent_signup: people can apply to be a canvasser/agent while signing up (otherwise members only).
-        'features' => ['empowerment' => true, 'agent_signup' => true],
+        // nin_required: the sign-up form will not finish without an 11-digit NIN.
+        'features' => ['empowerment' => true, 'agent_signup' => true, 'nin_required' => false],
         // null: every state; a state code (e.g. KD): the whole site is about that one state.
         'state_code' => null,
         // What approved field volunteers are called.
@@ -82,7 +83,7 @@ $brands = [
         'partner_logos' => [
             ['images/logo-apc.png', 200, 182, 'APC', 'h-[38px] sm:h-[52px]'],
         ],
-        'features' => ['empowerment' => false, 'agent_signup' => false],
+        'features' => ['empowerment' => false, 'agent_signup' => false, 'nin_required' => true],
         'state_code' => 'KD',
         'canvasser' => 'polling unit agent',
         'canvassers' => 'polling unit agents',

@@ -31,7 +31,7 @@ class SingleStateSiteTest extends TestCase
         return array_merge([
             'as' => 'canvasser', 'email' => 'ada@example.com', 'phone' => '0803 123 4567', 'password' => 'secret-pass', 'password_confirmation' => 'secret-pass',
             'name' => 'Ada Obi', 'gender' => 'female', 'age_range' => '25-34', 'state_id' => $geo['state']->id, 'lga_id' => $geo['lga']->id,
-            'ward_id' => $geo['wardA']->id, 'has_pvc' => 1, 'consent' => 1,
+            'ward_id' => $geo['wardA']->id, 'has_pvc' => 1, 'nin' => '123 4567 8901', 'consent' => 1,
         ], $overrides);
     }
 
@@ -64,6 +64,19 @@ class SingleStateSiteTest extends TestCase
         $this->assertNull($profile->canvasser_status);
         $this->assertStringStartsWith('US27-KD-', $profile->member_number);
         $this->assertSame('Member', $profile->roleLabel());
+    }
+
+    public function test_sign_up_needs_a_nin(): void
+    {
+        $geo = $this->kaduna();
+
+        $this->get('/join')->assertOk()->assertDontSee('NIN <span class="font-normal text-neutral-500">(optional)</span>', false);
+        $this->postJson('/join/check/location', $this->answers($geo, ['nin' => '']))->assertJsonValidationErrors(['nin' => 'Enter your NIN']);
+        $this->postJson('/join', $this->answers($geo, ['nin' => '']))->assertJsonValidationErrors('nin');
+        $this->postJson('/join', $this->answers($geo, ['nin' => '1234']))->assertJsonValidationErrors('nin');
+
+        $this->postJson('/join', $this->answers($geo))->assertCreated();
+        $this->assertSame('12345678901', User::where('email', 'ada@example.com')->firstOrFail()->memberProfile->nin);
     }
 
     public function test_the_admin_overview_is_the_state_page(): void

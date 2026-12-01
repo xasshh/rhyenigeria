@@ -220,8 +220,8 @@
                         <p class="error" x-show="err('vin')" x-text="err('vin')"></p>
                     </div>
                     <div>
-                        <label class="label text-base font-semibold" for="nin">NIN <span class="font-normal text-neutral-500">(optional)</span></label>
-                        <input id="nin" type="text" class="field-lg font-mono placeholder:font-body" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="11 digits" x-model.trim="form.nin" :aria-invalid="!!err('nin')">
+                        <label class="label text-base font-semibold" for="nin">NIN @unless (site_feature('nin_required'))<span class="font-normal text-neutral-500">(optional)</span>@endunless</label>
+                        <input id="nin" type="text" class="field-lg font-mono placeholder:font-body" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="11 digits" x-model.trim="form.nin" :aria-invalid="!!err('nin')" @if (site_feature('nin_required')) required @endif>
                         <p class="hint text-sm">Encrypted and never shown in full.</p>
                         <p class="error" x-show="err('nin')" x-text="err('nin')"></p>
                     </div>
