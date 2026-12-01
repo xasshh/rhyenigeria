@@ -87,6 +87,20 @@ class FieldRegistrationTest extends TestCase
         $this->assertSame(0, MemberProfile::whereNotNull('registered_by_user_id')->count());
     }
 
+    public function test_a_site_that_requires_a_nin_needs_one_in_the_field_too(): void
+    {
+        config(['site.features.nin_required' => true]);
+        $geo = $this->geography();
+        $ada = $this->canvasser($geo['wardA']);
+        $this->onShift($ada);
+
+        $this->actingAs($ada)->postJson('/membership/field/members', $this->person($geo))->assertJsonValidationErrors('nin');
+        $this->actingAs($ada)->postJson('/membership/field/members', $this->person($geo, ['nin' => '1234']))->assertJsonValidationErrors('nin');
+        $this->actingAs($ada)->postJson('/membership/field/members', $this->person($geo, ['nin' => '123 4567 8901']))->assertCreated();
+
+        $this->assertSame('12345678901', User::where('phone', '+2348065551234')->firstOrFail()->memberProfile->nin);
+    }
+
     public function test_only_approved_canvassers_can_register_people(): void
     {
         $geo = $this->geography();

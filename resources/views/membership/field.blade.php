@@ -26,6 +26,7 @@
         'registeredToday' => $registeredToday,
         'userId' => $user->id,
         'lgaIds' => $lgas->pluck('id')->values(),
+        'ninRequired' => site_feature('nin_required'),
     ];
 @endphp
 <x-layouts.app title="Field work">
@@ -232,6 +233,12 @@
                         </div>
                         <p class="error" x-show="regErr('has_pvc')" x-text="regErr('has_pvc') && 'Do they have their PVC?'"></p>
                     </fieldset>
+                    <div>
+                        <label class="label" for="reg-nin">NIN @unless (site_feature('nin_required'))<span class="font-normal text-neutral-500">(optional)</span>@endunless</label>
+                        <input id="reg-nin" type="text" inputmode="numeric" class="field font-mono" autocomplete="off" maxlength="14" placeholder="11 digits" x-model.trim="reg.nin" :aria-invalid="!!regErr('nin')">
+                        <p class="hint">The 11 digits on their NIN slip or ID card. Encrypted and never shown in full.</p>
+                        <p class="error" x-show="regErr('nin')" x-text="regErr('nin')"></p>
+                    </div>
                     <div class="rounded-xl bg-surface p-4 text-sm">
                         <p class="font-semibold">Read this to them:</p>
                         <p class="mt-1 text-neutral-700">“{{ config('site.name') }} will store your details to coordinate the movement, under the Nigeria Data Protection Act 2023. Your data will never be sold, and you can ask for it to be deleted at any time.”</p>

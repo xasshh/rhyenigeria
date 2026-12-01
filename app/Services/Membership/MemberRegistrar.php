@@ -110,6 +110,7 @@ class MemberRegistrar
             $profile->polling_unit_id = $data['polling_unit_id'] ?? null;
             $profile->polling_unit_name = $profile->polling_unit_id ? null : ($data['polling_unit_name'] ?? null);
             $profile->has_pvc = (bool) $data['has_pvc'];
+            $profile->nin = $data['nin'] ?? null;
             $profile->signup_lat = $data['latitude'];
             $profile->signup_lng = $data['longitude'];
             $profile->location_pinned_at = now();

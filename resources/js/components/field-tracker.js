@@ -46,7 +46,7 @@ export default (config) => ({
     errors: {},
     formMessage: '',
     // Registering someone in person (often without a smartphone).
-    reg: { name: '', phone: '', gender: '', age_range: '', lga_id: '', ward_id: '', polling_unit_id: '', polling_unit_name: '', has_pvc: null, consent: false },
+    reg: { name: '', phone: '', gender: '', age_range: '', lga_id: '', ward_id: '', polling_unit_id: '', polling_unit_name: '', has_pvc: null, nin: '', consent: false },
     regWards: [], regUnits: [], regLoading: false, regBusy: false, regErrors: {}, regMessage: '',
     registered: config.registered || [],
     registeredToday: config.registeredToday || 0,
@@ -346,6 +346,9 @@ export default (config) => ({
         if (!this.reg.lga_id) e.lga_id = ['Choose their LGA.'];
         if (this.regWards.length && !this.reg.ward_id) e.ward_id = ['Choose their ward.'];
         if (this.reg.has_pvc === null) e.has_pvc = ['Do they have a PVC?'];
+        const nin = String(this.reg.nin || '').replace(/[\s-]+/g, '');
+        if (nin && !/^\d{11}$/.test(nin)) e.nin = ['A NIN is 11 digits.'];
+        else if (!nin && config.ninRequired) e.nin = ['Enter their NIN: the 11 digits on their NIN slip or ID card.'];
         if (!this.reg.consent) e.consent = ['Read them the notice and tick the box once they agree.'];
         return e;
     },
@@ -357,7 +360,7 @@ export default (config) => ({
             const at = await this.currentPosition().catch(() => null);
             if (!at) { this.regMessage = 'We could not get your location. Turn on location and try again.'; return; }
             const body = { ...this.reg, uuid: uuid(), recorded_at: new Date().toISOString(), latitude: at.latitude, longitude: at.longitude };
-            const clearPerson = () => (this.reg = { ...this.reg, name: '', phone: '', gender: '', age_range: '', has_pvc: null, consent: false });
+            const clearPerson = () => (this.reg = { ...this.reg, name: '', phone: '', gender: '', age_range: '', has_pvc: null, nin: '', consent: false });
             this.regMessage = 'Saving…';
             let res;
             try {
@@ -378,7 +381,7 @@ export default (config) => ({
             this.registered.unshift(data.member);
             this.registeredToday++;
             // Keep the area: the next door is usually in the same ward.
-            this.reg = { ...this.reg, name: '', phone: '', gender: '', age_range: '', has_pvc: null, consent: false };
+            this.reg = { ...this.reg, name: '', phone: '', gender: '', age_range: '', has_pvc: null, nin: '', consent: false };
             this.regMessage = `${data.member.name} is registered: ${data.member.member_number}.`;
             this.$refs.regName?.focus();
         } catch { this.regMessage = 'Could not save. Try again.'; }

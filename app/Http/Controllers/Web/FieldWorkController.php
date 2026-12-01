@@ -214,6 +214,7 @@ class FieldWorkController extends Controller
             'ward_id' => in_array($request->input('ward_id'), ['', null], true) ? null : $request->input('ward_id'),
             'polling_unit_id' => in_array($request->input('polling_unit_id'), ['', 'other', null], true) ? null : $request->input('polling_unit_id'),
             'polling_unit_name' => trim((string) preg_replace('/\s+/', ' ', (string) $request->input('polling_unit_name'))) ?: null,
+            'nin' => preg_replace('/[\s-]+/', '', (string) $request->input('nin')) ?: null,
         ]);
         $lgaId = (int) $request->input('lga_id');
 
@@ -230,6 +231,7 @@ class FieldWorkController extends Controller
             'polling_unit_id' => ['nullable', 'integer', Rule::exists('polling_units', 'id')->where('ward_id', (int) $request->input('ward_id'))],
             'polling_unit_name' => ['nullable', 'string', 'max:120'],
             'has_pvc' => ['required', 'boolean'],
+            'nin' => [site_feature('nin_required') ? 'required' : 'nullable', 'string', 'regex:/^\d{11}$/'],
             'consent' => ['accepted'],
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
@@ -238,6 +240,8 @@ class FieldWorkController extends Controller
             'phone.unique' => 'This phone number is already registered.',
             'lga_id.exists' => 'Choose an LGA in your state.',
             'ward_id.required' => 'Choose their ward.',
+            'nin.required' => 'Enter their NIN: the 11 digits on their NIN slip or ID card.',
+            'nin.regex' => 'A NIN is 11 digits.',
             'consent.accepted' => 'Read them the notice and tick the box once they agree.',
             'latitude.required' => 'We could not get your location. Turn on location and try again.',
         ]);
