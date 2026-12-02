@@ -45,9 +45,12 @@ final class JoinForm
             }
         }
 
-        if (array_key_exists('referrer', $input)) {
-            $input['referrer'] = is_string($input['referrer']) ? self::resolveReferrer($input['referrer']) : null;
-        }
+        // "Who invited you?" is free text, usually a name. An invite link (?ref=) fills referrer; a member
+        // number or phone typed in the box still credits that member.
+        $invitedBy = is_string($input['invited_by'] ?? null) ? trim((string) preg_replace('/\s+/', ' ', $input['invited_by'])) : '';
+        $input['invited_by'] = $invitedBy !== '' ? mb_substr($invitedBy, 0, 120) : null;
+        $referrer = is_string($input['referrer'] ?? null) ? self::resolveReferrer($input['referrer']) : null;
+        $input['referrer'] = $referrer ?? ($invitedBy !== '' ? self::resolveReferrer($invitedBy) : null);
 
         foreach (['polling_unit_id', 'ward_id'] as $field) {
             if (in_array($input[$field] ?? null, ['unsure', 'other', ''], true)) {
@@ -131,6 +134,7 @@ final class JoinForm
             'finish' => [
                 // Already matched to a real referral code in prepare(); anything unrecognised is dropped, never an error.
                 'referrer' => ['nullable', 'string', 'max:32'],
+                'invited_by' => ['nullable', 'string', 'max:120'],
                 'consent' => ['accepted'],
                 // Honeypot: a hidden field people never see or fill in.
                 'website' => ['prohibited'],

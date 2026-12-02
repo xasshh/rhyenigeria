@@ -88,7 +88,7 @@ class MemberController extends Controller
             $out = fopen('php://output', 'w');
             $header = ['member_number', 'name', 'email', 'phone', 'gender', 'age_range', 'occupation', 'state', 'lga', 'ward',
                 'polling_unit_code', 'polling_unit', 'has_pvc', 'vin_added', 'canvasser_status', 'canvasser_roles', 'whatsapp',
-                'referred_by', 'joined_at'];
+                'referred_by', 'invited_by_name', 'joined_at'];
             if ($identifiers) {
                 array_push($header, 'vin', 'nin');
             }
@@ -102,7 +102,7 @@ class MemberController extends Controller
                         $p->occupation, $user->state?->name, $user->lga?->name, $user->ward?->name,
                         $p->pollingUnit?->code, $p->pollingUnit?->name ?? $p->polling_unit_name, $p->has_pvc ? 'yes' : 'no', $p->hasVin() ? 'yes' : 'no',
                         $p->canvasser_status?->value, implode('; ', $p->canvasser_roles ?? []), $p->whatsapp_phone,
-                        $p->referredBy?->memberProfile?->member_number, $p->created_at->toIso8601String(),
+                        $p->referredBy?->memberProfile?->member_number, $p->invited_by_name, $p->created_at->toIso8601String(),
                     ];
                     if ($identifiers) {
                         array_push($row, $p->vin, $p->nin);

@@ -207,20 +207,26 @@ class MemberRegistrationTest extends TestCase
         $this->assertSame($inviter->user_id, User::where('email', 'ada.obi@example.com')->first()->memberProfile->referred_by_user_id);
     }
 
-    public function test_the_inviter_is_found_however_they_are_typed_and_a_wrong_one_is_ignored(): void
+    public function test_who_invited_you_takes_a_name_and_still_credits_a_typed_member_number_or_phone(): void
     {
         $geo = $this->geography();
         $inviter = MemberProfile::factory()->create(['referral_code' => 'RHYE-LA-123456', 'member_number' => 'RHYE-LA-123456']);
         $inviter->user->update(['phone' => '+2348091112222']);
 
         foreach (['rhye la 123456', 'RHYE/LA/123456', '123456', '0809 111 2222'] as $i => $typed) {
-            $this->postJson('/join', $this->answers($geo, ['email' => "ref{$i}@example.com", 'phone' => '080312300'.(10 + $i), 'referrer' => $typed]))->assertCreated();
+            $this->postJson('/join', $this->answers($geo, ['email' => "ref{$i}@example.com", 'phone' => '080312300'.(10 + $i), 'invited_by' => $typed]))->assertCreated();
             $this->assertSame($inviter->user_id, User::where('email', "ref{$i}@example.com")->first()->memberProfile->referred_by_user_id, $typed);
             auth()->logout();
         }
 
-        $this->postJson('/join', $this->answers($geo, ['email' => 'nobody@example.com', 'phone' => '08031230099', 'referrer' => 'Musa from church']))->assertCreated();
-        $this->assertNull(User::where('email', 'nobody@example.com')->first()->memberProfile->referred_by_user_id);
+        // Usually it is just a name: kept as typed, and it never blocks the form.
+        $this->postJson('/join', $this->answers($geo, ['email' => 'nobody@example.com', 'phone' => '08031230099', 'invited_by' => '  Musa   Bello ']))->assertCreated();
+        $profile = User::where('email', 'nobody@example.com')->first()->memberProfile;
+        $this->assertNull($profile->referred_by_user_id);
+        $this->assertSame('Musa Bello', $profile->invited_by_name);
+
+        $staff = User::factory()->superAdmin()->create();
+        $this->actingAs($staff)->get(route('admin.members.show', $profile->user_id))->assertOk()->assertSee('Musa Bello');
     }
 
     public function test_nin_and_vin_are_encrypted_at_rest(): void

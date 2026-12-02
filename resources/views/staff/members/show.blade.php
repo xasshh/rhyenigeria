@@ -20,7 +20,7 @@
                 <dt class="text-neutral-500">Gender / age</dt><dd>{{ $profile->gender?->label() ?? '—' }}, {{ $profile->age_range?->label() ?? '—' }}</dd>
                 <dt class="text-neutral-500">Occupation</dt><dd>{{ $profile->occupation ?: '—' }}</dd>
                 <dt class="text-neutral-500">Joined</dt><dd>{{ $profile->created_at->setTimezone($tz)->format('j M Y, g:ia') }}</dd>
-                <dt class="text-neutral-500">Invited by</dt><dd>{{ $profile->referredBy ? $profile->referredBy->name.' ('.$profile->referredBy->memberProfile?->member_number.')' : '—' }}</dd>
+                <dt class="text-neutral-500">Invited by</dt><dd>{{ $profile->referredBy ? $profile->referredBy->name.' ('.$profile->referredBy->memberProfile?->member_number.')' : ($profile->invited_by_name ?: '—') }}@if ($profile->referredBy && $profile->invited_by_name && $profile->invited_by_name !== $profile->referredBy->name)<span class="text-neutral-500"> · typed “{{ $profile->invited_by_name }}”</span>@endif</dd>
                 <dt class="text-neutral-500">Has invited</dt><dd>{{ $referrals }} {{ str('member')->plural($referrals) }}</dd>
             </dl>
         </section>

@@ -62,6 +62,7 @@ class MemberRegistrar
             if (filled($data['referrer'] ?? null)) {
                 $profile->referred_by_user_id = MemberProfile::where('referral_code', $data['referrer'])->value('user_id');
             }
+            $profile->invited_by_name = $data['invited_by'] ?? null;
 
             if ($canvasser) {
                 $profile->canvasser_status = CanvasserStatus::Pending;

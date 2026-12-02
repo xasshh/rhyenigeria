@@ -33,7 +33,7 @@ export default (config) => ({
         name: '', gender: '', age_range: '', occupation: '',
         state_id: '', lga_id: '', ward_id: '', polling_unit_id: '', polling_unit_name: '', has_pvc: null, vin: '', nin: '',
         latitude: null, longitude: null,
-        referrer: config.ref || '', consent: false, website: '',
+        referrer: config.ref || '', invited_by: '', consent: false, website: '',
         canvasser_roles: [], whatsapp_phone: '',
     },
 
