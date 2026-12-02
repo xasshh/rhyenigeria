@@ -66,7 +66,7 @@ class SingleStateScopeTest extends TestCase
         $this->actingAs(User::factory()->superAdmin()->create())->get('/admin/empowerment')->assertNotFound();
 
         $this->actingAs($member)->get('/membership/campaign-dp')->assertOk()
-            ->assertSee('I will vote')->assertSee('Tinubu and Uba Sani 2027')->assertDontSee('Choose your message');
+            ->assertSee('I will vote')->assertSee('Tinubu and Uba Sani 2027')->assertSee('Flyer (status)');
     }
 
     public function test_sign_up_is_for_members_only(): void
