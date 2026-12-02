@@ -45,13 +45,6 @@
                     <button type="button" x-on:click="format = 'square'" :class="format === 'square' ? 'bg-white text-brand-dark shadow-sm' : 'text-neutral-600'" class="rounded-lg py-2" role="tab" :aria-selected="format === 'square'">Profile picture</button>
                 </div>
             @endif
-            @if (config('site.dp_flyer'))
-                <div x-show="format === 'flyer'" class="mb-3 flex gap-2 text-sm font-semibold" role="radiogroup" aria-label="Flyer design">
-                    @foreach (['classic' => 'Classic', 'green' => 'Green', 'photo' => 'Big photo'] as $key => $label)
-                        <button type="button" x-on:click="design = '{{ $key }}'" :class="design === '{{ $key }}' ? 'border-brand bg-brand/10 text-brand-dark' : 'border-line text-neutral-600 hover:border-brand/50'" class="flex-1 rounded-lg border py-2" role="radio" :aria-checked="design === '{{ $key }}'">{{ $label }}</button>
-                    @endforeach
-                </div>
-            @endif
             <canvas x-ref="canvas" width="1080" height="{{ config('site.dp_flyer') ? 1350 : 1080 }}" class="w-full rounded-2xl shadow-xl shadow-brand/20" :class="format === 'flyer' ? 'aspect-[4/5]' : 'aspect-square'" aria-label="Preview of your campaign picture"></canvas>
             <div class="mt-3 grid grid-cols-2 gap-2">
                 <button type="button" class="btn-secondary" x-on:click="download" :disabled="busy"><x-icon name="download" /> Download</button>

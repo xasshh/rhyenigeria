@@ -18,8 +18,6 @@ export default (config) => ({
     placeholders: [],
     // 'flyer' (portrait, for status) where the site has one; otherwise the square profile picture.
     format: config.flyer ? 'flyer' : 'square',
-    // Which flyer: classic (white), green, or photo (big photo on top).
-    design: 'classic',
 
     async init() {
         // The site logo (more can be listed); a logo that fails to load is left out.
@@ -34,7 +32,6 @@ export default (config) => ({
         this.$watch('choice', () => this.draw());
         this.$watch('name', () => this.draw());
         this.$watch('format', () => this.draw());
-        this.$watch('design', () => this.draw());
     },
 
     async pick(event) {
@@ -127,8 +124,9 @@ export default (config) => ({
     },
 
     /**
-     * The portrait flyers (1080×1350, for WhatsApp status): three designs in APC colours, all with the
-     * campaign logo, the statement, the photo (or the candidates' pictures), the name and a social band.
+     * The portrait flyer (1080×1350, for WhatsApp status), in APC colours: the logos, the "Kaduna State
+     * 2027" tab, the statement, the candidates in a ringed circle, the member's own photo in a smaller
+     * circle ("I support"), their name ("I will vote") and the social band.
      */
     drawFlyer() {
         const W = 1080, H = 1350;
@@ -136,164 +134,132 @@ export default (config) => ({
         c.width = W; c.height = H;
         const f = config.flyer;
         const m = this.messages[this.choice];
-        const text = m.flyer || `${m.kicker} ${m.headline}`;
-        const name = this.name.trim();
+        const font = (weight, size, italic = false) => `${italic ? 'italic ' : ''}${weight} ${size}px DM Sans, sans-serif`;
 
-        if (this.design === 'green') {
-            // Solid green, white statement, photo in the middle.
-            const bg = ctx.createLinearGradient(0, 0, W, H);
-            bg.addColorStop(0, APC.green); bg.addColorStop(1, APC.dark);
-            ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-            this.sweeps(ctx, W, H, 0.18);
-            this.logo(ctx, 60, 40, 250, true);
-            this.tab(ctx, f, 740, '#ffffff', APC.dark);
-            this.photoCircle(ctx, W / 2, 520, 220, '#ffffff', APC.blue);
-            this.statement(ctx, text, 80, 770, W - 160, 200, '#ffffff', 'center');
-            this.nameBox(ctx, name, 1010, '#ffffff');
-            this.band(ctx, f, 1180, true);
-            return;
-        }
-
-        if (this.design === 'photo') {
-            // The photo large at the top, the statement on white below.
-            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
-            ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, 760); ctx.clip();
-            this.pictures(ctx, 0, 0, W, 760);
-            const shade = ctx.createLinearGradient(0, 520, 0, 760);
-            shade.addColorStop(0, 'rgba(6,77,36,0)'); shade.addColorStop(1, 'rgba(6,77,36,0.85)');
-            ctx.fillStyle = shade; ctx.fillRect(0, 520, W, 240);
-            ctx.restore();
-            ctx.fillStyle = APC.blue; ctx.fillRect(0, 760, W, 14);
-            ctx.fillStyle = APC.green; ctx.fillRect(0, 774, W, 14);
-            this.logo(ctx, 40, 30, 230, false);
-            this.tab(ctx, f, 740, APC.green, '#ffffff');
-            if (name) {
-                ctx.fillStyle = '#fff'; fitText(ctx, name, W - 120, 46, 700);
-                ctx.fillText(name, 60, 730);
-            }
-            this.statement(ctx, text, 60, 830, W - 120, 300, APC.dark, 'left');
-            this.band(ctx, f, 1180, false);
-            return;
-        }
-
-        // Classic: white, statement left, photo circle right.
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
-        this.sweeps(ctx, W, H, 1);
-        this.logo(ctx, 50, 30, 260, false);
-        this.tab(ctx, f, 740, APC.green, '#ffffff');
-        this.photoCircle(ctx, 790, 660, 280, APC.green, APC.dark);
-        this.statement(ctx, text, 56, 660, 375, 520, APC.dark, 'left', true);
-        this.nameBox(ctx, name, 1010, APC.dark);
-        this.band(ctx, f, 1180, false);
-    },
 
-    /** The campaign logo (the drawing has a white background, so it sits on a white card on dark designs). */
-    logo(ctx, x, y, h, onDark) {
-        const img = this.logos[0];
-        if (!img) return;
-        const w = h * img.width / img.height;
-        if (onDark) { ctx.fillStyle = '#fff'; roundRect(ctx, x - 14, y - 14, w + 28, h + 28, 26); ctx.fill(); }
-        ctx.drawImage(img, x, y, w, h);
-    },
-
-    /** The tab hanging from the top right ("Kaduna State / 2027"). */
-    tab(ctx, f, tx, fill, ink) {
-        if (!f.tab?.length) return;
-        const tw = 290, th = 230;
-        ctx.fillStyle = fill;
-        ctx.beginPath(); ctx.moveTo(tx, 0); ctx.lineTo(tx + tw, 0); ctx.lineTo(tx + tw, th - 60);
-        ctx.arcTo(tx + tw, th, tx + tw - 60, th, 60); ctx.lineTo(tx + 60, th); ctx.arcTo(tx, th, tx, th - 60, 60); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = ink; ctx.textAlign = 'center';
-        ctx.font = '700 38px DM Sans, sans-serif'; ctx.fillText(f.tab[0], tx + tw / 2, 92);
-        if (f.tab[1]) { ctx.font = '800 84px DM Sans, sans-serif'; ctx.fillText(f.tab[1], tx + tw / 2, 182); }
-        ctx.textAlign = 'left';
-    },
-
-    /** Soft sweeps in APC green, sky blue and red. */
-    sweeps(ctx, W, H, strength) {
-        ctx.lineCap = 'round';
-        [[APC.blue, 0.22, 60, 300], [APC.green, 0.16, 46, 360], [APC.red, 0.10, 34, 420]].forEach(([colour, alpha, width, r], i) => {
-            ctx.globalAlpha = alpha * strength;
-            ctx.strokeStyle = strength < 1 ? '#ffffff' : colour; ctx.lineWidth = width;
-            ctx.beginPath(); ctx.arc(W + 40, 300 + i * 40, r + 260, Math.PI * 0.62, Math.PI * 1.08); ctx.stroke();
-            ctx.beginPath(); ctx.arc(W + 120, H - 200 - i * 30, r + 120, Math.PI * 0.95, Math.PI * 1.35); ctx.stroke();
+        // Sweeping APC-colour ribbons behind the circles.
+        ctx.lineCap = 'round'; ctx.lineWidth = 40; ctx.globalAlpha = 0.2;
+        [[APC.red, 560], [APC.green, 650], [APC.blue, 740], [APC.green, 830]].forEach(([colour, x]) => {
+            ctx.strokeStyle = colour;
+            ctx.beginPath(); ctx.moveTo(x, 250); ctx.quadraticCurveTo(x - 200, 700, x - 20, 1130); ctx.stroke();
         });
         ctx.globalAlpha = 1;
+
+        // Logos, top left: the campaign logo, then the partner logo (APC).
+        let lx = 50;
+        this.logos.forEach((img, i) => {
+            const h = i === 0 ? 170 : 125;
+            const w = h * img.width / img.height;
+            ctx.drawImage(img, lx, i === 0 ? 40 : 62, w, h);
+            lx += w + 28;
+        });
+
+        // Tab, top right.
+        if (f.tab?.length) {
+            const tx = 770, tw = 262, th = 250;
+            ctx.fillStyle = APC.dark;
+            ctx.beginPath(); ctx.moveTo(tx, 0); ctx.lineTo(tx + tw, 0); ctx.lineTo(tx + tw, th - 40);
+            ctx.arcTo(tx + tw, th, tx + tw - 40, th, 40); ctx.lineTo(tx + 40, th); ctx.arcTo(tx, th, tx, th - 40, 40); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+            ctx.font = font(700, 34); ctx.fillText(f.tab[0], tx + tw / 2, 92);
+            if (f.tab[1]) { ctx.font = font(800, 100); ctx.fillText(f.tab[1], tx + tw / 2, 205); }
+            ctx.textAlign = 'left';
+        }
+
+        // The statement, left: as large as fits.
+        const text = m.flyer || `${m.kicker} ${m.headline}`;
+        let size = 56, lines;
+        do {
+            ctx.font = font(800, size, true);
+            lines = wrap(ctx, text, 420);
+            size -= 2;
+        } while (lines.length * size * 1.18 > 450 && size > 30);
+        const lh = (size + 2) * 1.18;
+        ctx.fillStyle = APC.dark;
+        lines.forEach((line, i) => ctx.fillText(line, 55, 290 + lh * 0.8 + i * lh));
+
+        // The candidates in a ringed circle, with their names on a pill below.
+        const cx = 770, cy = 575, r = 232;
+        ctx.strokeStyle = APC.dark; ctx.lineWidth = 16;
+        ctx.beginPath(); ctx.arc(cx, cy, r + 34, Math.PI * 0.98, Math.PI * 1.98); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, r + 34, Math.PI * 0.04, Math.PI * 0.32); ctx.stroke();
+        ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+        this.pictures(ctx, this.placeholders, cx - r, cy - r, r * 2, r * 2);
+        ctx.restore();
+        ctx.strokeStyle = APC.green; ctx.lineWidth = 9;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = APC.green; roundRect(ctx, 570, 800, 400, 52, 26); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = font(800, 24);
+        ctx.fillText(f.pill || 'TINUBU  •  UBA SANI', 770, 835); ctx.textAlign = 'left';
+
+        // The member's own photo, bottom left ("I support").
+        const px = 250, py = 965, pr = 172;
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, pr + 12, 0, Math.PI * 2); ctx.fill();
+        ctx.save(); ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
+        if (this.photo) {
+            this.pictures(ctx, [this.photo], px - pr, py - pr, pr * 2, pr * 2);
+        } else {
+            ctx.fillStyle = '#e8f3ec'; ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+            ctx.fillStyle = '#bfdcc9';
+            ctx.beginPath(); ctx.arc(px, py - 60, 62, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(px, py + 150, 130, 110, 0, Math.PI, 0); ctx.fill();
+            ctx.fillStyle = APC.dark; ctx.textAlign = 'center'; ctx.font = font(700, 28);
+            ctx.fillText('Your photo here', px, py + 45); ctx.textAlign = 'left';
+        }
+        ctx.restore();
+        ctx.strokeStyle = APC.green; ctx.lineWidth = 9;
+        ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = APC.blue; roundRect(ctx, px - 70, py - pr - 22, 140, 44, 22); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = font(800, 22);
+        ctx.fillText('I SUPPORT', px, py - pr + 8); ctx.textAlign = 'left';
+
+        // Name ("I will vote"), right of the photo.
+        ctx.fillStyle = APC.green; ctx.font = font(800, 24);
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '1px';
+        ctx.fillText('I WILL VOTE', 452, 905);
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+        ctx.fillStyle = '#fff'; ctx.strokeStyle = APC.dark; ctx.lineWidth = 10;
+        roundRect(ctx, 446, 924, 590, 128, 64); ctx.fill(); ctx.stroke();
+        const name = this.name.trim();
+        const shown = name || 'Your name';
+        fitText(ctx, shown, 540, 46, 800);
+        ctx.fillStyle = name ? '#111' : '#6b7280'; ctx.textAlign = 'center';
+        ctx.fillText(shown, 741, 1004); ctx.textAlign = 'left';
+
+        // APC stripes with the social icons and the campaign name.
+        [[APC.blue, 1175], [APC.green, 1207], [APC.red, 1239]].forEach(([colour, y]) => { ctx.fillStyle = colour; ctx.fillRect(0, y, W, 20); });
+        ctx.fillStyle = APC.green; ctx.fillRect(431, 1160, 649, 109);
+        let ix = 456;
+        ['f', 'X', 'IG', '♪'].forEach((glyph) => {
+            ctx.fillStyle = '#fff'; roundRect(ctx, ix, 1192, 46, 46, 9); ctx.fill();
+            ctx.fillStyle = APC.green; ctx.textAlign = 'center'; ctx.font = font(800, glyph.length > 1 ? 20 : 26);
+            ctx.fillText(glyph, ix + 23, 1224); ix += 56;
+        });
+        ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
+        fitText(ctx, f.band || '', 1060 - ix - 10, 32, 800);
+        ctx.fillText(f.band || '', ix + 14, 1226);
+
+        // Footer.
+        ctx.fillStyle = '#eef1ef'; ctx.fillRect(0, 1281, W, 69);
+        if (f.footer) {
+            ctx.fillStyle = '#4b5563'; ctx.font = font(700, 28); ctx.textAlign = 'right';
+            ctx.fillText(f.footer, W - 45, 1326); ctx.textAlign = 'left';
+        }
     },
 
-    /** The member's photo, or the candidates side by side, covering the box. */
-    pictures(ctx, x, y, w, h) {
-        const pics = this.photo ? [this.photo] : this.placeholders;
-        if (!pics.length) { ctx.fillStyle = '#e7f3ec'; ctx.fillRect(x, y, w, h); return; }
+    /** Pictures covering the box side by side (the candidates), faces kept near the top. */
+    pictures(ctx, pics, x, y, w, h) {
+        if (!pics.length) { ctx.fillStyle = '#e8f3ec'; ctx.fillRect(x, y, w, h); return; }
         const colW = w / pics.length;
         pics.forEach((img, i) => {
             const s = Math.max(colW / img.width, h / img.height);
             const iw = img.width * s, ih = img.height * s, left = x + i * colW;
             ctx.save(); ctx.beginPath(); ctx.rect(left, y, colW, h); ctx.clip();
-            ctx.drawImage(img, left + (colW - iw) / 2, this.photo ? y + (h - ih) / 2 : y, iw, ih);
+            ctx.drawImage(img, left + (colW - iw) / 2, pics.length > 1 ? y : y + (h - ih) / 2, iw, ih);
             ctx.restore();
         });
         if (pics.length > 1) { ctx.fillStyle = APC.blue; ctx.fillRect(x + colW - 3, y, 6, h); }
-    },
-
-    photoCircle(ctx, cx, cy, r, ring, outer) {
-        ctx.strokeStyle = outer; ctx.lineWidth = 26;
-        ctx.beginPath(); ctx.arc(cx + 14, cy - 10, r + 18, Math.PI * 1.15, Math.PI * 2.35); ctx.stroke();
-        ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
-        this.pictures(ctx, cx - r, cy - r, r * 2, r * 2);
-        ctx.restore();
-        ctx.strokeStyle = ring; ctx.lineWidth = 8;
-        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-    },
-
-    /** The statement, shrunk until it fits the box; `middle` centres it on y, otherwise y is the top. */
-    statement(ctx, text, x, y, maxW, maxH, colour, align, middle = false) {
-        let size = 58, lines;
-        do {
-            ctx.font = `italic 700 ${size}px DM Sans, sans-serif`;
-            lines = wrap(ctx, text, maxW);
-            size -= 2;
-        } while (lines.length * size * 1.22 > maxH && size > 30);
-        const lh = (size + 2) * 1.22;
-        let ty = middle ? y - (lines.length * lh) / 2 + lh * 0.8 : y + lh * 0.8;
-        ctx.fillStyle = colour; ctx.textAlign = align;
-        const ax = align === 'center' ? x + maxW / 2 : x;
-        lines.forEach((line) => { ctx.fillText(line, ax, ty); ty += lh; });
-        ctx.textAlign = 'left';
-    },
-
-    nameBox(ctx, name, y, border) {
-        const W = 1080;
-        ctx.fillStyle = '#fff'; ctx.strokeStyle = border; ctx.lineWidth = 12;
-        roundRect(ctx, 30, y, W - 60, 130, 56); ctx.fill(); ctx.stroke();
-        const shown = name || 'Your name';
-        fitText(ctx, shown, W - 160, 44, 600);
-        ctx.fillStyle = name ? '#111' : '#9ca3af'; ctx.textAlign = 'center';
-        ctx.fillText(shown, W / 2, y + 80);
-        ctx.textAlign = 'left';
-    },
-
-    /** APC stripes (green, sky blue, red) with the social icons and the campaign name, then the footer. */
-    band(ctx, f, y, onDark) {
-        const W = 1080;
-        [[APC.green, y + 2], [APC.blue, y + 34], [APC.red, y + 66]].forEach(([colour, sy]) => { ctx.fillStyle = colour; ctx.fillRect(0, sy, W, 22); });
-        ctx.fillStyle = onDark ? '#ffffff' : APC.green; ctx.fillRect(400, y - 12, 640, 112);
-        const ink = onDark ? APC.green : '#ffffff', chip = onDark ? APC.green : '#ffffff', glyphInk = onDark ? '#ffffff' : APC.green;
-        let ix = 428;
-        ['f', 'X', 'IG', '♪'].forEach((glyph) => {
-            ctx.fillStyle = chip; roundRect(ctx, ix, y + 19, 50, 50, 10); ctx.fill();
-            ctx.fillStyle = glyphInk; ctx.textAlign = 'center'; ctx.font = `800 ${glyph.length > 1 ? 22 : 30}px DM Sans, sans-serif`;
-            ctx.fillText(glyph, ix + 25, y + 55); ix += 62;
-        });
-        ctx.textAlign = 'left'; ctx.fillStyle = ink;
-        fitText(ctx, f.band || '', 1020 - ix - 6, 34, 800);
-        ctx.fillText(f.band || '', ix + 10, y + 56);
-
-        ctx.fillStyle = onDark ? APC.dark : '#f3f4f6'; ctx.fillRect(0, 1290, W, 60);
-        if (f.footer) {
-            ctx.fillStyle = onDark ? '#ffffff' : '#4b5563'; ctx.font = '600 28px DM Sans, sans-serif'; ctx.textAlign = 'right';
-            ctx.fillText(f.footer, W - 50, 1330); ctx.textAlign = 'left';
-        }
     },
 
     async download() {
