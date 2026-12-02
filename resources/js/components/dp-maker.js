@@ -126,7 +126,7 @@ export default (config) => ({
     /**
      * The portrait flyer (1080×1350, for WhatsApp status), in APC colours: the logos, the "Kaduna State
      * 2027" tab, the statement, the candidates in a ringed circle, the member's own photo in a smaller
-     * circle ("I support"), their name ("I will vote") and the social band.
+     * circle, their name ("I will vote") and the social band.
      */
     drawFlyer() {
         const W = 1080, H = 1350;
@@ -193,7 +193,7 @@ export default (config) => ({
         ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = font(800, 24);
         ctx.fillText(f.pill || 'TINUBU  •  UBA SANI', 770, 835); ctx.textAlign = 'left';
 
-        // The member's own photo, bottom left ("I support").
+        // The member's own photo, bottom left.
         const px = 250, py = 965, pr = 172;
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, pr + 12, 0, Math.PI * 2); ctx.fill();
         ctx.save(); ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
@@ -210,9 +210,6 @@ export default (config) => ({
         ctx.restore();
         ctx.strokeStyle = APC.green; ctx.lineWidth = 9;
         ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = APC.blue; roundRect(ctx, px - 70, py - pr - 22, 140, 44, 22); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = font(800, 22);
-        ctx.fillText('I SUPPORT', px, py - pr + 8); ctx.textAlign = 'left';
 
         // Name ("I will vote"), right of the photo.
         ctx.fillStyle = APC.green; ctx.font = font(800, 24);
