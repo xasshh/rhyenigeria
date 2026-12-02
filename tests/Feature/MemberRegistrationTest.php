@@ -125,8 +125,9 @@ class MemberRegistrationTest extends TestCase
         // An LGA from another state is refused.
         $this->postJson('/join/check/location', ['state_id' => $geo['otherState']->id, 'lga_id' => $geo['lga']->id, 'has_pvc' => 0])
             ->assertJsonValidationErrors('lga_id');
+        // An unknown inviter never blocks the form.
         $this->postJson('/join/check/finish', ['referrer' => 'RHYE-XX-000000'])
-            ->assertJsonValidationErrors(['referrer', 'consent']);
+            ->assertJsonValidationErrors('consent')->assertJsonMissingValidationErrors('referrer');
     }
 
     public function test_the_ward_is_optional_when_an_lga_has_no_wards_imported(): void
@@ -204,6 +205,22 @@ class MemberRegistrationTest extends TestCase
         $this->postJson('/join', $this->answers($geo, ['referrer' => 'rhye-la-123456']))->assertCreated();
 
         $this->assertSame($inviter->user_id, User::where('email', 'ada.obi@example.com')->first()->memberProfile->referred_by_user_id);
+    }
+
+    public function test_the_inviter_is_found_however_they_are_typed_and_a_wrong_one_is_ignored(): void
+    {
+        $geo = $this->geography();
+        $inviter = MemberProfile::factory()->create(['referral_code' => 'RHYE-LA-123456', 'member_number' => 'RHYE-LA-123456']);
+        $inviter->user->update(['phone' => '+2348091112222']);
+
+        foreach (['rhye la 123456', 'RHYE/LA/123456', '123456', '0809 111 2222'] as $i => $typed) {
+            $this->postJson('/join', $this->answers($geo, ['email' => "ref{$i}@example.com", 'phone' => '080312300'.(10 + $i), 'referrer' => $typed]))->assertCreated();
+            $this->assertSame($inviter->user_id, User::where('email', "ref{$i}@example.com")->first()->memberProfile->referred_by_user_id, $typed);
+            auth()->logout();
+        }
+
+        $this->postJson('/join', $this->answers($geo, ['email' => 'nobody@example.com', 'phone' => '08031230099', 'referrer' => 'Musa from church']))->assertCreated();
+        $this->assertNull(User::where('email', 'nobody@example.com')->first()->memberProfile->referred_by_user_id);
     }
 
     public function test_nin_and_vin_are_encrypted_at_rest(): void

@@ -6,6 +6,7 @@ use App\Enums\AgeRange;
 use App\Enums\CanvasserRole;
 use App\Enums\Gender;
 use App\Models\Lga;
+use App\Models\MemberProfile;
 use App\Models\Ward;
 use App\Support\NigerianPhone;
 use Closure;
@@ -44,8 +45,8 @@ final class JoinForm
             }
         }
 
-        if (isset($input['referrer']) && is_string($input['referrer'])) {
-            $input['referrer'] = strtoupper(preg_replace('/\s+/', '', $input['referrer'])) ?: null;
+        if (array_key_exists('referrer', $input)) {
+            $input['referrer'] = is_string($input['referrer']) ? self::resolveReferrer($input['referrer']) : null;
         }
 
         foreach (['polling_unit_id', 'ward_id'] as $field) {
@@ -60,6 +61,40 @@ final class JoinForm
             : (trim((string) preg_replace('/\s+/', ' ', $input['polling_unit_name'])) ?: null);
 
         return $input;
+    }
+
+    /**
+     * Whatever people type in "Who invited you?" turned into that member's referral code: the code in any
+     * case or spacing (us27 kd 678536), just its six digits, or the inviter's phone number. Returns null
+     * when nothing matches, so a typo or a name never stops someone from joining.
+     */
+    public static function resolveReferrer(string $typed): ?string
+    {
+        $clean = strtoupper((string) preg_replace('/[^A-Za-z0-9]+/', '', $typed));
+        if ($clean === '' || strlen($clean) > 32) {
+            return null;
+        }
+
+        $byCode = MemberProfile::query()
+            ->whereRaw("regexp_replace(referral_code, '[^A-Z0-9]', '', 'g') = ?", [$clean])
+            ->value('referral_code');
+        if ($byCode) {
+            return $byCode;
+        }
+
+        if (preg_match('/^\d{6}$/', $clean)) {
+            $codes = MemberProfile::query()->where('referral_code', 'like', '%-'.$clean)->limit(2)->pluck('referral_code');
+
+            return $codes->count() === 1 ? $codes->first() : null;
+        }
+
+        if (($phone = NigerianPhone::normalise($typed)) !== null) {
+            return MemberProfile::query()
+                ->whereHas('user', fn ($q) => $q->where('phone', $phone))
+                ->value('referral_code');
+        }
+
+        return null;
     }
 
     /** @return array<string, mixed> */
@@ -94,7 +129,8 @@ final class JoinForm
                 'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
             ],
             'finish' => [
-                'referrer' => ['nullable', 'string', 'max:32', Rule::exists('member_profiles', 'referral_code')],
+                // Already matched to a real referral code in prepare(); anything unrecognised is dropped, never an error.
+                'referrer' => ['nullable', 'string', 'max:32'],
                 'consent' => ['accepted'],
                 // Honeypot: a hidden field people never see or fill in.
                 'website' => ['prohibited'],
@@ -146,7 +182,6 @@ final class JoinForm
             'vin.regex' => 'The VIN is the 19 letters and numbers printed on your PVC.',
             'nin.required' => 'Enter your NIN: the 11 digits on your NIN slip or ID card.',
             'nin.regex' => 'Your NIN is 11 digits.',
-            'referrer.exists' => 'We could not find that member number. Check it, or leave it blank.',
             'consent.accepted' => 'Please tick the box to agree to how we use your data.',
             'website.prohibited' => 'Something went wrong. Please try again.',
             'canvasser_roles.required' => 'Choose at least one way you would like to help.',

@@ -279,8 +279,8 @@
 
                 <div>
                     <label class="label text-base font-semibold" for="referrer">Who invited you? <span class="font-normal text-neutral-500">(optional)</span></label>
-                    <input id="referrer" type="text" class="field-lg font-mono uppercase placeholder:font-body placeholder:normal-case" autocomplete="off" placeholder="Member number, e.g. {{ config('site.member_prefix') }}-{{ site_state_code() ?? 'LA' }}-000123" x-model.trim="form.referrer" :aria-invalid="!!err('referrer')">
-                    <p class="hint text-sm">Leave blank if no one did.</p>
+                    <input id="referrer" type="text" class="field-lg font-mono uppercase placeholder:font-body placeholder:normal-case" autocomplete="off" placeholder="Their member number or phone number" x-model.trim="form.referrer" :aria-invalid="!!err('referrer')">
+                    <p class="hint text-sm">For example {{ config('site.member_prefix') }}-{{ site_state_code() ?? 'LA' }}-000123 or 0803 000 0000. Leave blank if no one did.</p>
                     <p class="error" x-show="err('referrer')" x-text="err('referrer')"></p>
                 </div>
 
