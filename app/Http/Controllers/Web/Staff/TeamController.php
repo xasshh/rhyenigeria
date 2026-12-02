@@ -16,11 +16,13 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Membership\TemporaryCredentials;
 use App\Support\NigerianPhone;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -43,6 +45,8 @@ class TeamController extends Controller
     public const REACTIVATED = 'team.reactivated';
 
     public const PASSWORD_RESET = 'team.password_reset';
+
+    public const PROMOTED = 'team.promoted';
 
     public function index(Request $request, TemporaryCredentials $credentials): View
     {
@@ -143,6 +147,121 @@ class TeamController extends Controller
         $audit->record($request, self::ADDED, $person, ['type' => $data['type']]);
 
         return $this->withCredentials($person, $data['type'], (bool) ($data['send_sms'] ?? false), $credentials, 'added');
+    }
+
+    /** Find a member of the viewer's state by phone or member number, to put them on the team. */
+    public function lookup(Request $request): JsonResponse
+    {
+        $viewer = $this->manager($request);
+        $member = $this->findMember((string) $request->query('q'), $viewer->isSuperAdmin() ? ($request->integer('state_id') ?: null) : (int) $viewer->state_id);
+
+        if (! $member) {
+            return response()->json(['message' => 'No member with that phone number or member number in this state.'], 404);
+        }
+
+        return response()->json([
+            'id' => $member->id,
+            'name' => $member->name,
+            'member_number' => $member->memberProfile?->member_number,
+            'area' => collect([$member->ward?->name, $member->lga?->name])->filter()->implode(', '),
+            'lga_id' => $member->lga_id,
+            'ward_id' => $member->ward_id,
+            'already' => $member->memberProfile?->isApprovedCanvasser() ? 'Already a '.site_term('canvasser').'.' : null,
+        ])->setPrivate();
+    }
+
+    /**
+     * Put an existing member on the team (as a coordinator or polling unit agent) without a new account:
+     * they keep their own phone and password. Someone who never signed in gets temporary sign-in details.
+     */
+    public function promote(Request $request, TemporaryCredentials $credentials, AuditLogger $audit): RedirectResponse
+    {
+        $viewer = $this->manager($request);
+        $stateId = $viewer->isSuperAdmin() ? $request->integer('state_id') : (int) $viewer->state_id;
+        $type = (string) $request->input('type');
+        $request->merge([
+            'polling_unit_id' => in_array($request->input('polling_unit_id'), ['', 'other', null], true) ? null : $request->input('polling_unit_id'),
+            'polling_unit_name' => trim((string) preg_replace('/\s+/', ' ', (string) $request->input('polling_unit_name'))) ?: null,
+        ]);
+
+        $data = $request->validate([
+            'member' => ['required', 'string', 'max:40'],
+            'type' => ['required', Rule::in(array_keys(self::TYPES))],
+            'lga_id' => ['required', 'integer', Rule::exists('lgas', 'id')->where('state_id', $stateId)],
+            'ward_id' => [Rule::requiredIf(in_array($type, ['ward_coordinator', 'polling_unit_agent'], true)), 'nullable', 'integer', Rule::exists('wards', 'id')->where('lga_id', $request->integer('lga_id'))],
+            'polling_unit_id' => ['nullable', 'integer', Rule::exists('polling_units', 'id')->where('ward_id', $request->integer('ward_id'))],
+            'polling_unit_name' => ['nullable', 'string', 'max:120'],
+            'send_sms' => ['nullable', 'boolean'],
+        ], [
+            'lga_id.exists' => 'Choose an LGA in this state.',
+            'ward_id.required' => 'Choose the ward.',
+        ]);
+
+        $person = $this->findMember($data['member'], $stateId ?: null);
+        if (! $person) {
+            throw ValidationException::withMessages(['member' => 'No member with that phone number or member number in this state.']);
+        }
+
+        DB::transaction(function () use ($person, $data, $viewer) {
+            if ($data['type'] === 'polling_unit_agent') {
+                $person->assignArea(AreaLevel::Ward, (int) $data['ward_id']);
+                $person->save();
+                $profile = $person->memberProfile;
+                if (filled($data['polling_unit_id'] ?? null) || filled($data['polling_unit_name'] ?? null)) {
+                    $profile->polling_unit_id = $data['polling_unit_id'] ?? null;
+                    $profile->polling_unit_name = $profile->polling_unit_id ? null : $data['polling_unit_name'];
+                }
+                $profile->canvasser_status = CanvasserStatus::Approved;
+                $profile->canvasser_roles = [CanvasserRole::PollingUnitAgent->value];
+                $profile->whatsapp_phone ??= $person->phone;
+                $profile->canvasser_applied_at ??= now();
+                $profile->canvasser_reviewed_by = $viewer->id;
+                $profile->canvasser_reviewed_at = now();
+                $profile->save();
+            } else {
+                // Their membership record (number, card) is kept; the account becomes a coordinator's.
+                $person->role = Role::Coordinator;
+                $data['type'] === 'lga_coordinator'
+                    ? $person->assignArea(AreaLevel::Lga, (int) $data['lga_id'])
+                    : $person->assignArea(AreaLevel::Ward, (int) $data['ward_id']);
+                $person->save();
+            }
+        });
+
+        $audit->record($request, self::PROMOTED, $person, ['type' => $data['type']]);
+
+        // Never signed in (e.g. imported): they have no password of their own yet, so give them one to start with.
+        if ($person->last_login_at === null && $person->must_change_password) {
+            return $this->withCredentials($person, $data['type'], (bool) ($data['send_sms'] ?? false), $credentials, 'added');
+        }
+
+        $person->refresh();
+        $place = $person->ward_id ? Ward::find($person->ward_id)?->name.' ward' : Lga::find($person->lga_id)?->name.' LGA';
+        $roleLabel = self::TYPES[$data['type']].' for '.$place;
+        $site = preg_replace('#^https?://(www\.)?#', '', rtrim((string) config('app.url'), '/'));
+        $message = "Hello {$person->firstName()}, you are now {$roleLabel} on ".config('site.short').". Sign in at {$site}/login with your usual phone number and password.";
+
+        return back()->with('status', "{$person->name} is now {$roleLabel}. They sign in with their usual phone number and password.")
+            ->with('promoted', ['name' => $person->name, 'whatsapp' => $credentials->whatsappUrl($person, $message)]);
+    }
+
+    /** A member (not yet a coordinator) of the given state, by phone number or member number. */
+    private function findMember(string $typed, ?int $stateId): ?User
+    {
+        $typed = trim($typed);
+        if ($typed === '') {
+            return null;
+        }
+        $phone = NigerianPhone::normalise($typed);
+        $number = strtoupper((string) preg_replace('/\s+/', '', $typed));
+
+        return User::query()->where('role', Role::Member->value)->where('is_active', true)
+            ->when($stateId, fn (Builder $q, int $id) => $q->where('state_id', $id))
+            ->where(fn (Builder $q) => $q
+                ->when($phone, fn (Builder $p) => $p->orWhere('phone', $phone))
+                ->orWhereHas('memberProfile', fn (Builder $p) => $p->where('member_number', $number)))
+            ->with('memberProfile', 'ward:id,name', 'lga:id,name')
+            ->first();
     }
 
     public function update(Request $request, User $person, AuditLogger $audit): RedirectResponse

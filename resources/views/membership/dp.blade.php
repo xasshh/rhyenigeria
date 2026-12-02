@@ -11,7 +11,7 @@
     </section>
 
     <div class="mt-6 grid gap-6 lg:grid-cols-[1fr_minmax(0,460px)]"
-        x-data="dpMaker(@js(['messages' => $messages, 'name' => trim($user->name.($place ? ' · '.$place : '')), 'logos' => [asset(config('site.logo.0')), ...(site_feature('dp_partner_logos') ? array_map(fn ($l) => asset($l[0]), config('site.partner_logos', [])) : [])], 'fileSlug' => strtolower(config('site.short')), 'year' => $electionYear, 'shareText' => config('site.slogan').' Join me in the '.config('site.name').': '.route('join', ['ref' => $user->memberProfile->referral_code])]))">
+        x-data="dpMaker(@js(['messages' => $messages, 'name' => trim($user->name.($place ? ' · '.$place : '')), 'logos' => [asset(config('site.logo.0')), ...(site_feature('dp_partner_logos') ? array_map(fn ($l) => asset($l[0]), config('site.partner_logos', [])) : [])], 'placeholders' => array_map(fn ($p) => asset($p), config('site.dp_placeholders', [])), 'fileSlug' => strtolower(config('site.short')), 'year' => $electionYear, 'shareText' => config('site.slogan').' Join me in the '.config('site.name').': '.route('join', ['ref' => $user->memberProfile->referral_code])]))">
         <div class="order-2 space-y-4 lg:order-1">
             <section class="panel p-5">
                 <h2 class="font-display font-bold">1. Add your photo</h2>

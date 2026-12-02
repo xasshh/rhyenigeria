@@ -45,6 +45,8 @@ $brands = [
             'x' => env('SOCIAL_X_URL', 'https://x.com/rhyengagement'),
         ],
         // Campaign DP frame messages.
+        // Shown on the campaign DP until the member adds their own photo (one or two pictures, side by side).
+        'dp_placeholders' => ['images/slides/tinubu-portrait.webp'],
         'dp_messages' => [
             ['kicker' => 'I am a proud member of the', 'headline' => 'Renewed Hope Youth Engagement movement'],
             ['kicker' => 'Youth for PBAT', 'headline' => 'Hope Renewed, Nation Rebuilt.'],
@@ -95,6 +97,7 @@ $brands = [
             'tiktok' => env('SOCIAL_TIKTOK_URL'),
             'x' => env('SOCIAL_X_URL', 'https://x.com/ubasanius'),
         ],
+        'dp_placeholders' => ['images/slides/tinubu-portrait.webp', 'images/slides/uba-sani-portrait.webp'],
         'dp_messages' => [
             ['kicker' => 'I will vote', 'headline' => 'Tinubu and Uba Sani 2027'],
         ],

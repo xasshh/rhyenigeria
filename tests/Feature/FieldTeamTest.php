@@ -129,4 +129,61 @@ class FieldTeamTest extends TestCase
 
         $this->assertSame($geo['otherState']->id, User::where('phone', '+2348031112227')->value('state_id'));
     }
+
+    public function test_a_state_coordinator_makes_an_existing_member_a_ward_coordinator_without_a_new_account(): void
+    {
+        $geo = $this->geography();
+        $boss = User::factory()->coordinator($geo['state'])->create();
+        $member = User::factory()->member($geo['wardA'])->create(['name' => 'Musa Bello', 'phone' => '+2348035550001', 'last_login_at' => now()]);
+        $profile = MemberProfile::factory()->for($member)->create(['member_number' => 'RHYE-LA-555001']);
+        $password = $member->password;
+
+        $this->actingAs($boss)->getJson('/coordinator/team/lookup?q=rhye-la-555001')->assertOk()
+            ->assertJsonPath('name', 'Musa Bello')->assertJsonPath('ward_id', $geo['wardA']->id);
+
+        $this->actingAs($boss)->post('/coordinator/team/promote', [
+            'member' => '0803 555 0001', 'type' => 'ward_coordinator', 'lga_id' => $geo['lga']->id, 'ward_id' => $geo['wardB']->id,
+        ])->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('promoted')->assertSessionMissing('credentials');
+
+        $musa = $member->fresh();
+        $this->assertSame(Role::Coordinator, $musa->role);
+        $this->assertSame($geo['wardB']->id, $musa->ward_id);
+        $this->assertSame($password, $musa->password); // keeps their own sign-in
+        $this->assertSame('RHYE-LA-555001', $profile->fresh()->member_number);
+        $this->assertDatabaseHas('audit_logs', ['user_id' => $boss->id, 'action' => 'team.promoted']);
+    }
+
+    public function test_an_existing_member_becomes_a_polling_unit_agent_and_never_signed_in_members_get_sign_in_details(): void
+    {
+        $geo = $this->geography();
+        $boss = User::factory()->coordinator($geo['state'])->create();
+        $member = User::factory()->member($geo['wardA'])->create(['phone' => '+2348035550002', 'must_change_password' => true]);
+        MemberProfile::factory()->for($member)->create();
+
+        $this->actingAs($boss)->post('/coordinator/team/promote', [
+            'member' => '08035550002', 'type' => 'polling_unit_agent', 'lga_id' => $geo['lga']->id, 'ward_id' => $geo['wardA']->id, 'polling_unit_id' => $geo['unitA']->id,
+        ])->assertSessionHasNoErrors()->assertSessionHas('credentials');
+
+        $profile = $member->fresh()->memberProfile;
+        $this->assertSame(CanvasserStatus::Approved, $profile->canvasser_status);
+        $this->assertSame($geo['unitA']->id, $profile->polling_unit_id);
+        $this->assertSame(Role::Member, $member->fresh()->role);
+    }
+
+    public function test_only_members_of_the_coordinators_own_state_can_be_promoted(): void
+    {
+        $geo = $this->geography();
+        $boss = User::factory()->coordinator($geo['state'])->create();
+        $far = User::factory()->member($geo['farWard'])->create(['phone' => '+2348035550003']);
+        MemberProfile::factory()->for($far)->create();
+
+        $this->actingAs($boss)->getJson('/coordinator/team/lookup?q=08035550003')->assertNotFound();
+        $this->actingAs($boss)->post('/coordinator/team/promote', ['member' => '08035550003', 'type' => 'lga_coordinator', 'lga_id' => $geo['lga']->id])
+            ->assertSessionHasErrors('member');
+        $this->assertSame(Role::Member, $far->fresh()->role);
+
+        // Ward coordinators cannot manage the team at all.
+        $ward = User::factory()->coordinator($geo['wardA'])->create();
+        $this->actingAs($ward)->getJson('/coordinator/team/lookup?q=08035550003')->assertForbidden();
+    }
 }

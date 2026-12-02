@@ -5,7 +5,7 @@
     $isAdmin = auth()->user()->isSuperAdmin();
 @endphp
 <x-layouts.app title="Field team" heading="Field team">
-    <p class="mt-1 text-sm text-neutral-600">LGA coordinators, ward coordinators and polling unit agents. Add them here and share their sign-in details; they choose their own password the first time they sign in.</p>
+    <p class="mt-1 text-sm text-neutral-600">LGA coordinators, ward coordinators and polling unit agents. Add a new person and share their sign-in details, or pick an existing member: they keep their own sign-in.</p>
 
     @if ($credentials)
         <section class="panel mt-4 border-2 border-accent p-5" x-data="{ copied: false }">
@@ -20,6 +20,14 @@
                 <a href="{{ $credentials['whatsapp'] }}" target="_blank" rel="noopener" class="btn-primary"><x-icon name="chat" /> Send on WhatsApp</a>
                 <button type="button" class="btn-secondary" x-on:click="navigator.clipboard.writeText(@js($credentials['message'])).then(() => copied = true)"><x-icon name="link" /> <span x-text="copied ? 'Copied' : 'Copy message'">Copy message</span></button>
             </div>
+        </section>
+    @endif
+
+    @if (session('promoted'))
+        <section class="panel mt-4 border-2 border-brand/40 p-5">
+            <h2 class="font-display text-lg font-bold">Let {{ session('promoted')['name'] }} know</h2>
+            <p class="mt-1 text-sm text-neutral-600">They sign in with their usual phone number and password and will see their new dashboard.</p>
+            <a href="{{ session('promoted')['whatsapp'] }}" target="_blank" rel="noopener" class="btn-primary mt-3"><x-icon name="chat" /> Tell them on WhatsApp</a>
         </section>
     @endif
 
@@ -79,8 +87,19 @@
         </section>
 
         @if ($stateId)
-            <form method="POST" action="{{ staff_route('team.store') }}" class="panel space-y-4 self-start p-5"
+            <form method="POST" :action="mode === 'existing' ? @js(staff_route('team.promote')) : @js(staff_route('team.store'))" action="{{ staff_route('team.store') }}" class="panel space-y-4 self-start p-5"
                 x-data="{
+                    mode: @js(old('member') !== null ? 'existing' : 'new'), q: @js((string) old('member', '')), found: null, findError: '', finding: false,
+                    async find() {
+                        this.found = null; this.findError = ''; if (!this.q.trim()) return;
+                        this.finding = true;
+                        const r = await fetch(@js(staff_route('team.lookup', $isAdmin ? ['state_id' => $stateId] : []))+ (@js($isAdmin) ? '&' : '?') + 'q=' + encodeURIComponent(this.q), { headers: { Accept: 'application/json' } });
+                        const body = await r.json().catch(() => ({}));
+                        this.finding = false;
+                        if (!r.ok) { this.findError = body.message || 'Could not search. Try again.'; return; }
+                        this.found = body;
+                        if (body.lga_id) { this.lga = String(body.lga_id); await this.loadWards(true); if (body.ward_id) { this.ward = String(body.ward_id); await this.loadUnits(true); } }
+                    },
                     type: @js(old('type', 'ward_coordinator')), lga: @js((string) old('lga_id', '')), ward: @js((string) old('ward_id', '')), unit: @js((string) old('polling_unit_id', '')),
                     wards: [], units: [], loading: false,
                     async get(url) { const r = await fetch(url, { headers: { Accept: 'application/json' } }); return r.ok ? ((await r.json()).data || []) : []; },
@@ -91,6 +110,25 @@
                 @csrf
                 @if ($isAdmin)<input type="hidden" name="state_id" value="{{ $stateId }}">@endif
                 <h2 class="font-display text-lg font-bold">Add to the team</h2>
+                <div class="grid grid-cols-2 gap-1 rounded-xl bg-surface p-1 text-sm font-semibold" role="tablist">
+                    <button type="button" x-on:click="mode = 'new'" :class="mode === 'new' ? 'bg-white shadow-sm text-brand-dark' : 'text-neutral-600'" class="rounded-lg py-2" role="tab" :aria-selected="mode === 'new'">New person</button>
+                    <button type="button" x-on:click="mode = 'existing'" :class="mode === 'existing' ? 'bg-white shadow-sm text-brand-dark' : 'text-neutral-600'" class="rounded-lg py-2" role="tab" :aria-selected="mode === 'existing'">Existing member</button>
+                </div>
+                <div x-show="mode === 'existing'" x-cloak>
+                    <label class="label" for="t-member">Member's phone or member number</label>
+                    <div class="flex gap-2">
+                        <input id="t-member" name="member" class="field" x-model="q" :disabled="mode !== 'existing'" :required="mode === 'existing'" placeholder="0803 000 0000 or {{ config('site.member_prefix') }}-…" x-on:keydown.enter.prevent="find()">
+                        <button type="button" class="btn-secondary shrink-0" x-on:click="find()" :disabled="finding" x-text="finding ? '…' : 'Find'">Find</button>
+                    </div>
+                    <p class="error" x-show="findError" x-text="findError"></p>
+                    @error('member')<p class="error">{{ $message }}</p>@enderror
+                    <div x-show="found" class="mt-2 rounded-xl border border-brand/30 bg-brand/5 p-3 text-sm">
+                        <p class="font-semibold" x-text="found?.name"></p>
+                        <p class="text-neutral-600" x-text="[found?.member_number, found?.area].filter(Boolean).join(' · ')"></p>
+                        <p class="text-amber-800" x-show="found?.already" x-text="found?.already"></p>
+                    </div>
+                    <p class="hint">They keep their own phone number and password; no new account is made.</p>
+                </div>
                 <div>
                     <label class="label" for="t-type">Role</label>
                     <select id="t-type" name="type" class="field" x-model="type">
@@ -98,9 +136,13 @@
                     </select>
                     @error('type')<p class="error">{{ $message }}</p>@enderror
                 </div>
-                <div><label class="label" for="t-name">Full name</label><input id="t-name" name="name" class="field" required value="{{ old('name') }}">@error('name')<p class="error">{{ $message }}</p>@enderror</div>
-                <div><label class="label" for="t-phone">Phone (they sign in with this)</label><input id="t-phone" name="phone" type="tel" class="field" required value="{{ old('phone') }}" placeholder="0803 000 0000">@error('phone')<p class="error">{{ $message }}</p>@enderror</div>
-                <div><label class="label" for="t-email">Email <span class="font-normal text-neutral-500">(optional)</span></label><input id="t-email" name="email" type="email" class="field" value="{{ old('email') }}">@error('email')<p class="error">{{ $message }}</p>@enderror</div>
+                <template x-if="mode === 'new'">
+                    <div class="space-y-4">
+                        <div><label class="label" for="t-name">Full name</label><input id="t-name" name="name" class="field" required value="{{ old('name') }}">@error('name')<p class="error">{{ $message }}</p>@enderror</div>
+                        <div><label class="label" for="t-phone">Phone (they sign in with this)</label><input id="t-phone" name="phone" type="tel" class="field" required value="{{ old('phone') }}" placeholder="0803 000 0000">@error('phone')<p class="error">{{ $message }}</p>@enderror</div>
+                        <div><label class="label" for="t-email">Email <span class="font-normal text-neutral-500">(optional)</span></label><input id="t-email" name="email" type="email" class="field" value="{{ old('email') }}">@error('email')<p class="error">{{ $message }}</p>@enderror</div>
+                    </div>
+                </template>
                 <div>
                     <label class="label" for="t-lga">LGA</label>
                     <select id="t-lga" name="lga_id" class="field" required x-model="lga" x-on:change="loadWards()">
@@ -133,7 +175,7 @@
                 @if ($canSms)
                     <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="send_sms" value="1" @checked(old('send_sms'))> Also send the details by SMS</label>
                 @endif
-                <button class="btn-primary w-full"><x-icon name="user-plus" /> Add and get sign-in details</button>
+                <button class="btn-primary w-full"><x-icon name="user-plus" /> <span x-text="mode === 'existing' ? 'Make them part of the team' : 'Add and get sign-in details'">Add and get sign-in details</span></button>
             </form>
         @else
             <p class="panel self-start p-5 text-sm text-neutral-600">Choose a state above to add people to its field team.</p>

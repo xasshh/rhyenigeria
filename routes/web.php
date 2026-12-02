@@ -162,6 +162,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('posts/news', [PostController::class, 'storeNews'])->name('news.store');
         Route::get('team', [TeamController::class, 'index'])->middleware('site.state')->name('team.index');
         Route::post('team', [TeamController::class, 'store'])->middleware('site.state')->name('team.store');
+        Route::get('team/lookup', [TeamController::class, 'lookup'])->middleware('throttle:60,1,team.lookup')->name('team.lookup');
+        Route::post('team/promote', [TeamController::class, 'promote'])->middleware('site.state')->name('team.promote');
         Route::patch('team/{person}', [TeamController::class, 'update'])->name('team.update');
         Route::post('team/{person}/password', [TeamController::class, 'resetPassword'])->name('team.password');
         Route::delete('posts/news/{news}', [PostController::class, 'destroyNews'])->name('news.destroy');

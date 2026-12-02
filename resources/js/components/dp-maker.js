@@ -12,10 +12,14 @@ export default (config) => ({
     busy: false,
     canShare: false,
     logos: [],
+    placeholders: [],
 
     async init() {
         // The site logo (more can be listed); a logo that fails to load is left out.
         this.logos = (await Promise.allSettled(config.logos.map(loadImage)))
+            .filter((r) => r.status === 'fulfilled').map((r) => r.value);
+        // The candidates' pictures, until the member adds their own photo.
+        this.placeholders = (await Promise.allSettled((config.placeholders ?? []).map(loadImage)))
             .filter((r) => r.status === 'fulfilled').map((r) => r.value);
         this.canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] }));
         await document.fonts?.ready;
@@ -44,6 +48,21 @@ export default (config) => ({
             const s = Math.max(SIZE / this.photo.width, SIZE / this.photo.height);
             const w = this.photo.width * s, h = this.photo.height * s;
             ctx.drawImage(this.photo, (SIZE - w) / 2, (SIZE - h) / 2 - h * 0.04, w, h);
+        } else if (this.placeholders.length) {
+            // Each picture fills its share of the width, cropped to cover, faces kept near the top.
+            const n = this.placeholders.length, colW = SIZE / n;
+            this.placeholders.forEach((img, i) => {
+                const s = Math.max(colW / img.width, SIZE / img.height);
+                const w = img.width * s, h = img.height * s;
+                ctx.save();
+                ctx.beginPath(); ctx.rect(i * colW, 0, colW, SIZE); ctx.clip();
+                ctx.drawImage(img, i * colW + (colW - w) / 2, 0, w, h);
+                ctx.restore();
+            });
+            if (n > 1) {
+                ctx.fillStyle = '#f2b705';
+                for (let i = 1; i < n; i++) ctx.fillRect(i * colW - 3, 0, 6, SIZE);
+            }
         } else {
             ctx.fillStyle = 'rgba(255,255,255,0.18)';
             ctx.beginPath(); ctx.arc(SIZE / 2, 400, 150, 0, Math.PI * 2); ctx.fill();
