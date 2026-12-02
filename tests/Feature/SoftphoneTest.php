@@ -103,4 +103,23 @@ class SoftphoneTest extends TestCase
         $this->travel(2)->minutes();
         $this->assertSame([], $voice->onlineStaffIds());
     }
+
+    public function test_a_computer_already_on_a_call_is_not_rung_for_a_second_caller(): void
+    {
+        $first = User::factory()->superAdmin()->create();
+        $second = User::factory()->superAdmin()->create();
+        $voice = app(AfricasTalkingVoice::class);
+
+        $this->actingAs($first)->postJson('/admin/command/calls/presence', ['online' => true, 'busy' => true])->assertOk();
+        $this->actingAs($second)->postJson('/admin/command/calls/presence', ['online' => true])->assertOk();
+
+        $this->post('/api/webhooks/voice/secret-token', ['sessionId' => 'ATVId_two', 'isActive' => '1', 'direction' => 'Inbound', 'callerNumber' => '+2348035557777'])
+            ->assertOk()
+            ->assertSee('UbasaniCC.staff'.$second->id, false)
+            ->assertDontSee('UbasaniCC.staff'.$first->id, false);
+
+        // Off the call again: rings once more.
+        $this->actingAs($first)->postJson('/admin/command/calls/presence', ['online' => true, 'busy' => false])->assertOk();
+        $this->assertEqualsCanonicalizing([$first->id, $second->id], $voice->onlineStaffIds());
+    }
 }

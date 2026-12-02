@@ -47,6 +47,8 @@ class AfricasTalkingVoice
 
     private const ONLINE_KEY = 'voice:softphones';
 
+    private const BUSY_KEY = 'voice:softphones:busy';
+
     /** The name a staff member's browser softphone is known by at Africa's Talking (letters and digits only). */
     public static function clientName(User $user): string
     {
@@ -100,25 +102,34 @@ class AfricasTalkingVoice
     }
 
     /** A browser softphone checked in (or signed off): only online softphones ring for calls into the line. */
-    public function markOnline(int $userId, bool $online = true): void
+    /** A softphone checks in while open; $busy while it is on a call, so a second caller rings someone free. */
+    public function markOnline(int $userId, bool $online = true, bool $busy = false): void
     {
-        Cache::lock(self::ONLINE_KEY.':lock', 5)->block(3, function () use ($userId, $online) {
+        Cache::lock(self::ONLINE_KEY.':lock', 5)->block(3, function () use ($userId, $online, $busy) {
             $seen = array_filter((array) Cache::get(self::ONLINE_KEY, []), fn ($at) => $at > now()->timestamp - self::ONLINE_SECONDS);
+            $onCall = array_intersect_key((array) Cache::get(self::BUSY_KEY, []), $seen);
+            unset($onCall[$userId]);
             if ($online) {
                 $seen[$userId] = now()->timestamp;
+                if ($busy) {
+                    $onCall[$userId] = true;
+                }
             } else {
                 unset($seen[$userId]);
             }
             Cache::put(self::ONLINE_KEY, $seen, now()->addHour());
+            Cache::put(self::BUSY_KEY, $onCall, now()->addHour());
         });
     }
 
-    /** @return list<int> Staff whose browser softphone is open and ready right now. */
+    /** @return list<int> Staff whose browser softphone is open and free (not on a call) right now. */
     public function onlineStaffIds(): array
     {
         $seen = (array) Cache::get(self::ONLINE_KEY, []);
+        $onCall = (array) Cache::get(self::BUSY_KEY, []);
+        $free = array_filter($seen, fn ($at, $id) => $at > now()->timestamp - self::ONLINE_SECONDS && ! isset($onCall[$id]), ARRAY_FILTER_USE_BOTH);
 
-        return array_values(array_map('intval', array_keys(array_filter($seen, fn ($at) => $at > now()->timestamp - self::ONLINE_SECONDS))));
+        return array_values(array_map('intval', array_keys($free)));
     }
 
     /**

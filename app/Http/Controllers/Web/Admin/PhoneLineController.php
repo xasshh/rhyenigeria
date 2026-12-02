@@ -49,6 +49,8 @@ class PhoneLineController extends Controller
                 'answered' => $c->wasAnswered(),
                 'status' => $c->status,
                 'live' => $c->isLive(),
+                // Could be the call this operator's computer is on: one they placed, or a call into the line.
+                'mine' => $c->operator_id === $request->user()->id || ($c->direction === VoiceCall::INBOUND && $c->operator_id === null),
                 'needs_call_back' => $c->needsCallBack(),
                 'name' => $c->contact?->name,
                 'area' => $c->contact ? collect([$c->contact->ward?->name, $c->contact->lga?->name])->filter()->implode(', ') : null,
@@ -205,7 +207,7 @@ class PhoneLineController extends Controller
     /** The browser softphone checks in while it is ready, so calls into the line ring it (and stop when it closes). */
     public function presence(Request $request, AfricasTalkingVoice $voice): JsonResponse
     {
-        $voice->markOnline($request->user()->id, $request->boolean('online', true));
+        $voice->markOnline($request->user()->id, $request->boolean('online', true), $request->boolean('busy'));
 
         return response()->json(['ok' => true]);
     }

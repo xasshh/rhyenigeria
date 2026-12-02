@@ -497,6 +497,8 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
     feedback: { mood: '', note: '' },
     // Reconnecting after the line drops: wait longer each time so a bad connection cannot flood the server.
     retryDelay: 3000,
+    callSince: null,
+    staleChecks: 0,
     pageHideBound: false,
 
     init() {
@@ -554,9 +556,21 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
             const body = await res.json();
             this.calls = body.calls;
             this.waiting = body.waiting;
+            this.checkStillOnCall();
         } catch {
             /* next poll will retry */
         }
+    },
+
+    /**
+     * The line always tells the server when a call ends, but not always this computer. If the screen
+     * says "on call" while the server has no live call for us (twice in a row), the call is over.
+     */
+    checkStillOnCall() {
+        if (!this.softBusy || !this.callSince || Date.now() - this.callSince < 8000) return;
+        const live = this.calls.some((c) => c.live && c.mine);
+        this.staleChecks = live ? 0 : this.staleChecks + 1;
+        if (this.staleChecks >= 2) this.endCall();
     },
 
     get softBusy() {
@@ -603,27 +617,27 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
             this.heartbeat = setInterval(() => this.checkIn(true), 30000);
         });
         c.on('notready', () => this.soft === 'ready' && (this.soft = 'starting'));
-        c.on('calling', () => (this.soft = 'calling'));
+        c.on('calling', () => {
+            this.soft = 'calling';
+            this.callStarted();
+        });
         c.on('incomingcall', () => {
+            // Already talking to someone: stay on that call (the line rings the others for the new caller).
+            if (this.soft === 'oncall' || this.soft === 'calling') return;
             this.soft = 'incoming';
+            this.callStarted();
             this.load();
         });
         c.on('callaccepted', () => {
             this.soft = 'oncall';
             this.muted = false;
             this.talkSeconds = 0;
+            this.callStarted();
             clearInterval(this.talkTimer);
             this.talkTimer = setInterval(() => this.talkSeconds++, 1000);
         });
-        const ended = () => {
-            clearInterval(this.talkTimer);
-            if (this.client) this.soft = 'ready';
-            this.softWho = '';
-            this.muted = false;
-            setTimeout(() => this.load(), 1500);
-        };
-        c.on('hangup', ended);
-        c.on('missedcall', ended);
+        c.on('hangup', () => this.endCall());
+        c.on('missedcall', () => this.endCall());
         // The token ran out (after a few hours) or the connection dropped: start again quietly.
         c.on('offline', () => this.restartSoftphone());
         c.on('closed', () => this.restartSoftphone());
@@ -665,21 +679,55 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
         this.soft = 'off';
     },
 
-    checkIn(online) {
+    /** Tell the line this computer is open (and whether it is on a call, so a second caller rings someone free). */
+    checkIn(online, busy = this.softBusy) {
         fetch(presenceUrl, {
             method: 'POST',
             keepalive: true,
             headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
-            body: JSON.stringify({ online }),
+            body: JSON.stringify({ online, busy }),
         }).catch(() => {});
+    },
+
+    callStarted() {
+        this.callSince ??= Date.now();
+        this.staleChecks = 0;
+        this.checkIn(true, true);
+    },
+
+    /**
+     * The call is over: reset the screen, then reconnect with a fresh connection so the next call
+     * (and its Answer button) always comes through, even if the phone library lost track of this one.
+     */
+    endCall() {
+        if (this._ending) return;
+        this._ending = true;
+        clearInterval(this.talkTimer);
+        this.softWho = '';
+        this.muted = false;
+        this.callSince = null;
+        this.staleChecks = 0;
+        setTimeout(() => this.load(), 1500);
+        if (!this.client) {
+            this._ending = false;
+            return;
+        }
+        this.teardown();
+        this.startSoftphone(true).finally(() => (this._ending = false));
     },
 
     answer() {
         this.client?.answer();
     },
 
+    /** Always ends the call on this computer, even if the line already dropped it. */
     hangUp() {
-        this.client?.hangup();
+        try {
+            this.client?.hangup();
+        } catch {
+            /* already over */
+        }
+        setTimeout(() => this.endCall(), 400);
     },
 
     toggleMute() {
@@ -806,7 +854,7 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
 
     statusLabel(c) {
         return {
-            ringing: c.direction === 'inbound' ? 'Ringing' : 'Ringing you',
+            ringing: c.direction === 'inbound' ? 'Ringing' : 'Calling…',
             connected: 'On call',
             completed: 'Answered',
             missed: 'Missed',
