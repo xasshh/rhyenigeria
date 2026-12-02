@@ -11,7 +11,7 @@
     </section>
 
     <div class="mt-6 grid gap-6 lg:grid-cols-[1fr_minmax(0,460px)]"
-        x-data="dpMaker(@js(['messages' => $messages, 'name' => trim($user->name.($place ? ' · '.$place : '')), 'logos' => [asset(config('site.logo.0')), ...(site_feature('dp_partner_logos') ? array_map(fn ($l) => asset($l[0]), config('site.partner_logos', [])) : [])], 'placeholders' => array_map(fn ($p) => asset($p), config('site.dp_placeholders', [])), 'fileSlug' => strtolower(config('site.short')), 'year' => $electionYear, 'shareText' => config('site.slogan').' Join me in the '.config('site.name').': '.route('join', ['ref' => $user->memberProfile->referral_code])]))">
+        x-data="dpMaker(@js(['messages' => $messages, 'name' => trim($user->name.($place ? ' · '.$place : '')), 'logos' => [asset(config('site.logo.0')), ...(site_feature('dp_partner_logos') ? array_map(fn ($l) => asset($l[0]), config('site.partner_logos', [])) : [])], 'flyer' => config('site.dp_flyer'), 'placeholders' => array_map(fn ($p) => asset($p), config('site.dp_placeholders', [])), 'fileSlug' => strtolower(config('site.short')), 'year' => $electionYear, 'shareText' => config('site.slogan').' Join me in the '.config('site.name').': '.route('join', ['ref' => $user->memberProfile->referral_code])]))">
         <div class="order-2 space-y-4 lg:order-1">
             <section class="panel p-5">
                 <h2 class="font-display font-bold">1. Add your photo</h2>
@@ -39,7 +39,13 @@
         </div>
 
         <div class="order-1 lg:sticky lg:top-6 lg:order-2 lg:self-start">
-            <canvas x-ref="canvas" width="1080" height="1080" class="aspect-square w-full rounded-2xl shadow-xl shadow-brand/20" aria-label="Preview of your campaign picture"></canvas>
+            @if (config('site.dp_flyer'))
+                <div class="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1 text-sm font-semibold" role="tablist" aria-label="Picture type">
+                    <button type="button" x-on:click="format = 'flyer'" :class="format === 'flyer' ? 'bg-white text-brand-dark shadow-sm' : 'text-neutral-600'" class="rounded-lg py-2" role="tab" :aria-selected="format === 'flyer'">Flyer (status)</button>
+                    <button type="button" x-on:click="format = 'square'" :class="format === 'square' ? 'bg-white text-brand-dark shadow-sm' : 'text-neutral-600'" class="rounded-lg py-2" role="tab" :aria-selected="format === 'square'">Profile picture</button>
+                </div>
+            @endif
+            <canvas x-ref="canvas" width="1080" height="{{ config('site.dp_flyer') ? 1350 : 1080 }}" class="w-full rounded-2xl shadow-xl shadow-brand/20" :class="format === 'flyer' ? 'aspect-[4/5]' : 'aspect-square'" aria-label="Preview of your campaign picture"></canvas>
             <div class="mt-3 grid grid-cols-2 gap-2">
                 <button type="button" class="btn-secondary" x-on:click="download" :disabled="busy"><x-icon name="download" /> Download</button>
                 <button type="button" class="btn-primary" x-on:click="share" :disabled="busy"><x-icon name="share" /> Share</button>
