@@ -38,7 +38,7 @@ Route::get('privacy', [PublicController::class, 'privacy'])->name('privacy');
 Route::get('whatsapp', [PublicController::class, 'whatsapp'])->name('whatsapp');
 Route::get('news', [NewsController::class, 'index'])->name('news.index');
 Route::get('news/{slug}', [NewsController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('news.show');
-Route::get('verify/{token}', [PublicController::class, 'verify'])->middleware('throttle:60,1')->name('verify');
+Route::get('verify/{token}', [PublicController::class, 'verify'])->middleware('throttle:60,1,verify')->name('verify');
 
 // Public geography lookups for the sign-up form (the API versions need a token).
 Route::middleware(['throttle:geo', 'cache.headers:public;max_age=600'])->prefix('geo')->group(function () {
@@ -69,7 +69,7 @@ Route::post('logout', [AuthController::class, 'logout'])->middleware('auth')->na
 
 Route::middleware(['auth', 'active'])->group(function () {
     // Where a coordinator or polling unit agent was when they signed in (sent once by the page after sign-in).
-    Route::post('login-location', [AuthController::class, 'loginLocation'])->middleware('throttle:10,1')->name('login-location');
+    Route::post('login-location', [AuthController::class, 'loginLocation'])->middleware('throttle:10,1,login-location')->name('login-location');
     // Staff given a temporary password choose their own first.
     Route::get('account/password', [AccountPasswordController::class, 'edit'])->name('account.password');
     Route::put('account/password', [AccountPasswordController::class, 'update'])->name('account.password.update');
@@ -96,10 +96,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('card/password', 'updatePassword')->name('password.update');
         Route::post('canvasser', 'applyCanvasser')->middleware('feature:agent_signup')->name('canvasser.apply');
         Route::get('events', 'events')->name('events');
-        Route::put('location', 'updateLocation')->middleware('throttle:20,1')->name('location.update');
+        Route::put('location', 'updateLocation')->middleware('throttle:20,1,location.update')->name('location.update');
         Route::delete('location', 'destroyLocation')->name('location.destroy');
         Route::get('empowerment', 'empowerment')->middleware('feature:empowerment')->name('empowerment');
-        Route::post('empowerment', 'storeEmpowerment')->middleware(['feature:empowerment', 'throttle:20,60'])->name('empowerment.store');
+        Route::post('empowerment', 'storeEmpowerment')->middleware(['feature:empowerment', 'throttle:20,60,empowerment.store'])->name('empowerment.store');
         Route::get('campaign-dp', 'dp')->name('dp');
     });
 
@@ -119,7 +119,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('shift', 'startShift')->name('shift.start');
         Route::delete('shift', 'endShift')->name('shift.end');
         Route::post('locations', 'locations')->middleware('throttle:locations')->name('locations');
-        Route::post('activities', 'storeActivity')->middleware('throttle:60,1')->name('activities.store');
+        Route::post('activities', 'storeActivity')->middleware('throttle:60,1,activities.store')->name('activities.store');
         Route::post('members', 'registerMember')->middleware('throttle:field-register')->name('members.store');
     });
     // The same Field work page for coordinators: shifts, live location while on shift, activities, registering people.
@@ -130,10 +130,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('shift', 'startShift')->name('shift.start');
         Route::delete('shift', 'endShift')->name('shift.end');
         Route::post('locations', 'locations')->middleware('throttle:locations')->name('locations');
-        Route::post('activities', 'storeActivity')->middleware('throttle:60,1')->name('activities.store');
+        Route::post('activities', 'storeActivity')->middleware('throttle:60,1,activities.store')->name('activities.store');
         Route::post('members', 'registerMember')->middleware('throttle:field-register')->name('members.store');
     });
-    Route::post('coordinator/pin', [DashboardController::class, 'pin'])->middleware(['role:coordinator', 'throttle:20,1'])->name('coordinator.pin');
+    Route::post('coordinator/pin', [DashboardController::class, 'pin'])->middleware(['role:coordinator', 'throttle:20,1,coordinator.pin'])->name('coordinator.pin');
     Route::get('field/activities/{activity}/photo', [FieldWorkController::class, 'photo'])->name('field.activities.photo');
 
     // Pages coordinators and super admins share. Every query is scoped to the viewer.
@@ -141,10 +141,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     $staffRoutes = function () {
         Route::get('members', [MemberController::class, 'index'])->middleware('site.state')->name('members.index');
         Route::get('members/map', [MemberMapController::class, 'index'])->middleware('site.state')->name('members.map');
-        Route::get('members/map/pins', [MemberMapController::class, 'pins'])->middleware('throttle:30,1')->middleware('site.state')->name('members.map.pins');
+        Route::get('members/map/pins', [MemberMapController::class, 'pins'])->middleware('throttle:30,1,members.map.pins')->middleware('site.state')->name('members.map.pins');
         Route::get('leaderboard', [LeaderboardController::class, 'index'])->name('leaderboard');
         Route::get('calendar', [CalendarController::class, 'index'])->name('calendar');
-        Route::get('members/export', [MemberController::class, 'export'])->middleware('throttle:10,1')->middleware('site.state')->name('members.export');
+        Route::get('members/export', [MemberController::class, 'export'])->middleware('throttle:10,1,members.export')->middleware('site.state')->name('members.export');
         Route::get('members/{member}', [MemberController::class, 'show'])->name('members.show');
         Route::get('canvassers', [CanvasserController::class, 'index'])->middleware('site.state')->name('canvassers.index');
         Route::post('canvassers/{member}', [CanvasserController::class, 'decide'])->name('canvassers.decide');
@@ -170,26 +170,29 @@ Route::middleware(['auth', 'active'])->group(function () {
     // The election command centre: super admins (whole site) and state coordinators (their state).
     $commandRoutes = function () {
         Route::get('command', [CommandCentreController::class, 'index'])->name('command');
-        Route::get('command/feed', [CommandCentreController::class, 'feed'])->middleware('throttle:30,1')->name('command.feed');
-        Route::get('command/contacts', [CommandCentreController::class, 'contacts'])->middleware('throttle:60,1')->name('command.contacts');
+        Route::get('command/call-centre', [CommandCentreController::class, 'callCentre'])->name('command.call-centre');
+        Route::get('command/feed', [CommandCentreController::class, 'feed'])->middleware('throttle:30,1,command.feed')->name('command.feed');
+        Route::get('command/contacts', [CommandCentreController::class, 'contacts'])->middleware('throttle:60,1,command.contacts')->name('command.contacts');
         Route::get('command/geo', [CommandCentreController::class, 'geo'])->name('command.geo');
-        Route::get('command/live', [CommandCentreController::class, 'live'])->middleware('throttle:60,1')->name('command.live');
-        Route::get('command/team', [CommandCentreController::class, 'team'])->middleware('throttle:30,1')->name('command.team');
-        Route::get('command/people/{person}', [PersonReportController::class, 'show'])->middleware('throttle:60,1')->name('command.people.show');
+        Route::get('command/live', [CommandCentreController::class, 'live'])->middleware('throttle:60,1,command.live')->name('command.live');
+        Route::get('command/team', [CommandCentreController::class, 'team'])->middleware('throttle:30,1,command.team')->name('command.team');
+        Route::get('command/people/{person}', [PersonReportController::class, 'show'])->middleware('throttle:60,1,command.people.show')->name('command.people.show');
         Route::get('people/{person}', [PersonReportController::class, 'page'])->name('people.report');
-        Route::get('command/people/{person}/trail', [PersonReportController::class, 'trail'])->middleware('throttle:60,1')->name('command.people.trail');
-        Route::get('command/area/{id}', [CommandCentreController::class, 'area'])->whereNumber('id')->middleware('throttle:60,1')->name('command.area');
-        Route::get('command/news', [CommandCentreController::class, 'news'])->middleware('throttle:30,1')->name('command.news');
-        Route::get('command/incidents', [IncidentDeskController::class, 'index'])->middleware('throttle:120,1')->name('command.incidents');
+        Route::get('command/people/{person}/trail', [PersonReportController::class, 'trail'])->middleware('throttle:60,1,command.people.trail')->name('command.people.trail');
+        Route::get('command/area/{id}', [CommandCentreController::class, 'area'])->whereNumber('id')->middleware('throttle:60,1,command.area')->name('command.area');
+        Route::get('command/news', [CommandCentreController::class, 'news'])->middleware('throttle:30,1,command.news')->name('command.news');
+        Route::get('command/incidents', [IncidentDeskController::class, 'index'])->middleware('throttle:120,1,command.incidents')->name('command.incidents');
         Route::get('command/incidents/{incident}', [IncidentDeskController::class, 'show'])->name('command.incidents.show');
         Route::patch('command/incidents/{incident}', [IncidentDeskController::class, 'update'])->name('command.incidents.update');
-        Route::get('command/calls', [PhoneLineController::class, 'index'])->middleware('throttle:120,1')->name('command.calls');
-        Route::post('command/calls', [PhoneLineController::class, 'store'])->middleware('throttle:20,1')->name('command.calls.store');
-        Route::post('command/calls/token', [PhoneLineController::class, 'token'])->middleware('throttle:10,1')->name('command.calls.token');
-        Route::post('command/calls/presence', [PhoneLineController::class, 'presence'])->middleware('throttle:12,1')->name('command.calls.presence');
-        Route::post('command/calls/direct', [PhoneLineController::class, 'direct'])->middleware('throttle:60,1')->name('command.calls.direct');
-        Route::post('command/calls/incoming', [PhoneLineController::class, 'incoming'])->middleware('throttle:60,1')->name('command.calls.incoming');
+        Route::get('command/calls', [PhoneLineController::class, 'index'])->middleware('throttle:120,1,command.calls')->name('command.calls');
+        Route::post('command/calls', [PhoneLineController::class, 'store'])->middleware('throttle:30,1,command.calls.store')->name('command.calls.store');
+        Route::post('command/calls/token', [PhoneLineController::class, 'token'])->middleware('throttle:20,1,command.calls.token')->name('command.calls.token');
+        Route::post('command/calls/presence', [PhoneLineController::class, 'presence'])->middleware('throttle:20,1,command.calls.presence')->name('command.calls.presence');
+        Route::post('command/calls/direct', [PhoneLineController::class, 'direct'])->middleware('throttle:60,1,command.calls.direct')->name('command.calls.direct');
+        Route::post('command/calls/incoming', [PhoneLineController::class, 'incoming'])->middleware('throttle:60,1,command.calls.incoming')->name('command.calls.incoming');
         Route::patch('command/calls/{call}/outcome', [PhoneLineController::class, 'outcome'])->name('command.calls.outcome');
+        Route::get('command/calls/map', [PhoneLineController::class, 'map'])->middleware('throttle:30,1,command.calls.map')->name('command.calls.map');
+        Route::patch('command/calls/{call}/feedback', [PhoneLineController::class, 'feedback'])->middleware('throttle:60,1,command.calls.feedback')->name('command.calls.feedback');
         Route::patch('command/calls/{call}/handled', [PhoneLineController::class, 'handled'])->name('command.calls.handled');
     };
 

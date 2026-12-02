@@ -22,6 +22,8 @@ class AuditLogger
 
     public const COMMAND_CENTRE_OPENED = 'command_centre.opened';
 
+    public const CALL_CENTRE_OPENED = 'command_centre.call_centre_opened';
+
     public const COMMAND_CONTACTS_SEARCHED = 'command_centre.contacts_searched';
 
     public const COMMAND_CALL_PLACED = 'command_centre.call_placed';

@@ -458,7 +458,6 @@ export const whosOut = ({ lineEnabled }) => ({
     call(p) {
         if (lineEnabled) {
             window.dispatchEvent(new CustomEvent('cc-ring', { detail: { payload: { user_id: p.id }, name: p.name } }));
-            document.getElementById('phone-line')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         } else if (p.phone) {
             window.dispatchEvent(new CustomEvent('cc-dial', { detail: { payload: { user_id: p.id } } }));
             window.location.href = `tel:${p.phone}`;
@@ -470,7 +469,7 @@ export const whosOut = ({ lineEnabled }) => ({
     },
 });
 
-export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, outcomeUrl, directUrl, incomingUrl, tokenUrl, presenceUrl, csrf }) => ({
+export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, outcomeUrl, feedbackUrl, directUrl, incomingUrl, tokenUrl, presenceUrl, csrf }) => ({
     enabled,
     number,
     deskPhone,
@@ -492,10 +491,56 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
     logOpen: false,
     log: { phone: '', answered: true, note: '' },
     logError: '',
+    // A call asked for from the command centre (map, who's out, a report), waiting for one press.
+    pending: null,
+    feedbackFor: null,
+    feedback: { mood: '', note: '' },
+    // Reconnecting after the line drops: wait longer each time so a bad connection cannot flood the server.
+    retryDelay: 3000,
+    pageHideBound: false,
 
     init() {
         this.load();
         this.timer = setInterval(() => document.hidden || this.load(), 5000);
+        try {
+            const asked = JSON.parse(sessionStorage.getItem('cc-call') || 'null');
+            sessionStorage.removeItem('cc-call');
+            if (asked?.user_id && enabled) this.pending = asked;
+        } catch {
+            /* storage blocked */
+        }
+    },
+
+    callPending() {
+        if (!this.pending) return;
+        const { user_id, name } = this.pending;
+        this.pending = null;
+        this.ring({ user_id }, name);
+    },
+
+    openFeedback(call, mood) {
+        this.feedbackFor = call.id;
+        this.feedback = { mood, note: '' };
+        this.$nextTick(() => document.getElementById(`feedback-note-${call.id}`)?.focus());
+    },
+
+    async saveFeedback(call) {
+        try {
+            await this.send(feedbackUrl.replace('__ID__', call.id), 'PATCH', this.feedback);
+            call.mood = this.feedback.mood;
+            this.feedbackFor = null;
+            this.load();
+        } catch (e) {
+            this.say(e.message, true);
+        }
+    },
+
+    moodLabel(mood) {
+        return { supportive: '😊 Supportive', undecided: '🤔 Undecided', unhappy: '😠 Unhappy' }[mood] ?? '';
+    },
+
+    moodClass(mood) {
+        return { supportive: 'bg-[var(--glow)]/15 text-[var(--glow)]', undecided: 'bg-[var(--amber)]/20 text-[var(--amber)]', unhappy: 'bg-[var(--red)]/20 text-[var(--red)]' }[mood] ?? '';
     },
 
     get live() {
@@ -519,7 +564,7 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
     },
 
     /** Turn on headset calling: microphone permission, a token from our server, then connect to Africa's Talking. */
-    async startSoftphone() {
+    async startSoftphone(retrying = false) {
         if (this.soft !== 'off') return;
         this.soft = 'starting';
         this.softError = '';
@@ -537,6 +582,13 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
             this.wireSoftphone();
         } catch (e) {
             this.soft = 'off';
+            if (retrying) {
+                // Still reconnecting after a drop: keep trying quietly, more slowly each time.
+                this.client = {};
+                this.restartSoftphone();
+                this.softError = 'Reconnecting to the phone line…';
+                return;
+            }
             this.softError = e.message || 'Computer calling could not start. Try again.';
         }
     },
@@ -545,6 +597,7 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
         const c = this.client;
         c.on('ready', () => {
             this.soft = 'ready';
+            this.retryDelay = 3000;
             this.checkIn(true);
             clearInterval(this.heartbeat);
             this.heartbeat = setInterval(() => this.checkIn(true), 30000);
@@ -574,16 +627,28 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
         // The token ran out (after a few hours) or the connection dropped: start again quietly.
         c.on('offline', () => this.restartSoftphone());
         c.on('closed', () => this.restartSoftphone());
-        window.addEventListener('pagehide', () => this.checkIn(false), { once: true });
+        if (!this.pageHideBound) {
+            this.pageHideBound = true;
+            window.addEventListener('pagehide', () => this.client && this.checkIn(false));
+        }
     },
 
+    /** The line dropped: reconnect after 3s, then 6s, 12s… up to a minute, so a bad connection never floods the server. */
     restartSoftphone() {
         if (!this.client) return;
         this.teardown();
-        setTimeout(() => this.startSoftphone(), 3000);
+        this.soft = 'starting';
+        const wait = this.retryDelay;
+        this.retryDelay = Math.min(this.retryDelay * 2, 60000);
+        clearTimeout(this._retry);
+        this._retry = setTimeout(() => {
+            this.soft = 'off';
+            this.startSoftphone(true);
+        }, wait);
     },
 
     stopSoftphone() {
+        clearTimeout(this._retry);
         this.checkIn(false);
         this.teardown();
     },
@@ -592,7 +657,7 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
         clearInterval(this.heartbeat);
         clearInterval(this.talkTimer);
         try {
-            this.client?.destroy();
+            this.client?.destroy?.();
         } catch {
             /* already gone */
         }
@@ -765,5 +830,68 @@ export const phoneLine = ({ enabled, number, deskPhone, url, store, handledUrl, 
     duration(s) {
         if (!s) return '';
         return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    },
+});
+
+/**
+ * The command centre's call centre summary: today's calls, call-backs waiting and how people felt,
+ * plus an alert while someone is on the line. Calls asked for elsewhere on the page (map, who's out,
+ * a report, an area) open the call centre ready to dial; own-phone calls are still logged here.
+ */
+export const callSummary = ({ url, callCentre, directUrl, csrf }) => ({
+    callCentre,
+    calls: [],
+    waiting: 0,
+    s: { total: 0, inbound: 0, outbound: 0, answered: 0, minutes: 0, live: 0, moods: { supportive: 0, undecided: 0, unhappy: 0 }, feedback: [] },
+
+    init() {
+        this.load();
+        setInterval(() => document.hidden || this.load(), 10000);
+        window.addEventListener('cc-ring', (e) => this.openCall(e.detail.payload, e.detail.name));
+        window.addEventListener('cc-lga', (e) => {
+            try { sessionStorage.setItem('cc-call-lga', String(e.detail.id)); } catch { /* storage blocked */ }
+            window.location.href = callCentre;
+        });
+        window.addEventListener('cc-dial', (e) => {
+            fetch(directUrl, {
+                method: 'POST',
+                keepalive: true,
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                body: JSON.stringify(e.detail.payload),
+            }).catch(() => {});
+        });
+    },
+
+    async load() {
+        try {
+            const res = await fetch(url, { headers: { Accept: 'application/json' } });
+            if (!res.ok) return;
+            const body = await res.json();
+            this.calls = body.calls;
+            this.waiting = body.waiting;
+            if (body.summary) this.s = body.summary;
+        } catch {
+            /* next poll will retry */
+        }
+    },
+
+    get live() {
+        return this.calls.filter((c) => c.live);
+    },
+
+    get moodTotal() {
+        const m = this.s.moods;
+        return m.supportive + m.undecided + m.unhappy;
+    },
+
+    moodPct(key) {
+        return this.moodTotal ? Math.round((this.s.moods[key] / this.moodTotal) * 100) : 0;
+    },
+
+    openCall(payload, name) {
+        if (payload?.user_id) {
+            try { sessionStorage.setItem('cc-call', JSON.stringify({ user_id: payload.user_id, name })); } catch { /* storage blocked */ }
+        }
+        window.location.href = callCentre;
     },
 });

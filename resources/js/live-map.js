@@ -337,8 +337,9 @@ Alpine.data('commandMap', (config) => {
         failed: false,
         three: true,
         patrol: false,
-        layers: { heat: true, agents: true, team: true, reports: true, pulses: true, incidents: true },
+        layers: { heat: true, agents: true, team: true, reports: true, pulses: true, incidents: true, calls: true },
         teamCounts: {},
+        callCount: 0,
         report: null,
         reportLoading: false,
         reportError: '',
@@ -392,11 +393,13 @@ Alpine.data('commandMap', (config) => {
                 this.loadLive();
                 this.loadPins();
                 this.loadTeam();
+                this.loadCalls();
                 // Opened from a report page ("show on the map"): open that person's report straight away.
                 const wanted = Number(new URLSearchParams(window.location.search).get('report'));
                 if (wanted) this.openReport(wanted);
                 setInterval(() => document.hidden || this.loadTeam(), 300000);
                 setInterval(() => document.hidden || this.loadLive(), 15000);
+                setInterval(() => document.hidden || this.loadCalls(), 20000);
                 setInterval(() => document.hidden || this.loadPins(), 300000);
                 this.animate();
             });
@@ -413,6 +416,7 @@ Alpine.data('commandMap', (config) => {
             map.addSource('incidents', { type: 'geojson', data: empty });
             map.addSource('team', { type: 'geojson', data: empty });
             map.addSource('person-trail', { type: 'geojson', data: empty });
+            map.addSource('calls', { type: 'geojson', data: empty });
 
             const fillColour = ['case', ['>', ['coalesce', ['feature-state', 'total'], 0], 0],
                 ['interpolate', ['linear'], ['coalesce', ['feature-state', 'level'], 0], 0, CC_SCALE[0], 0.25, CC_SCALE[1], 0.5, CC_SCALE[2], 0.75, CC_SCALE[3], 1, CC_SCALE[4]],
@@ -468,6 +472,11 @@ Alpine.data('commandMap', (config) => {
             // The route of the person whose report is open.
             map.addLayer({ id: 'person-trail', type: 'line', source: 'person-trail', filter: ['==', ['get', 'kind'], 'trail'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#22d3ee', 'line-width': 4, 'line-opacity': 0.9 } });
             map.addLayer({ id: 'person-acts', type: 'circle', source: 'person-trail', filter: ['==', ['get', 'kind'], 'activity'], paint: { 'circle-radius': 6, 'circle-color': '#fb923c', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
+            // Calls in the last 24 hours: red while on the line, amber when someone needs a call back,
+            // then how the person felt (green supportive, yellow undecided, red unhappy; lilac with no feedback yet).
+            const CALL_COLOUR = ['match', ['get', 'state'], 'live', '#ff4d4f', 'follow_up', '#f59e0b', 'supportive', '#2ee59d', 'undecided', '#facc15', 'unhappy', '#f43f5e', '#a78bfa'];
+            map.addLayer({ id: 'calls-halo', type: 'circle', source: 'calls', filter: ['==', ['get', 'state'], 'live'], paint: { 'circle-radius': 20, 'circle-color': '#ff4d4f', 'circle-opacity': 0.3, 'circle-blur': 0.4 } });
+            map.addLayer({ id: 'calls', type: 'circle', source: 'calls', paint: { 'circle-radius': ['case', ['==', ['get', 'state'], 'live'], 9, 6.5], 'circle-color': CALL_COLOUR, 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff', 'circle-stroke-opacity': 0.85 } });
             map.addLayer({ id: 'agents-halo', type: 'circle', source: 'agents', paint: { 'circle-radius': 14, 'circle-color': ['get', 'colour'], 'circle-opacity': 0.25, 'circle-blur': 0.4 } });
             map.addLayer({ id: 'agents', type: 'circle', source: 'agents', paint: { 'circle-radius': 6.5, 'circle-color': ['get', 'colour'], 'circle-stroke-width': 2, 'circle-stroke-color': '#020805' } });
 
@@ -475,7 +484,7 @@ Alpine.data('commandMap', (config) => {
                 map.on('mousemove', id, (e) => this.hover(e));
                 map.on('mouseleave', id, () => this.unhover());
                 map.on('click', id, (e) => {
-                    if (map.queryRenderedFeatures(e.point, { layers: ['agents', 'team', 'reports', 'incidents'] }).length) return;
+                    if (map.queryRenderedFeatures(e.point, { layers: ['agents', 'team', 'reports', 'incidents', 'calls'] }).length) return;
                     this.pick(e.features[0].id);
                 });
             });
@@ -486,7 +495,11 @@ Alpine.data('commandMap', (config) => {
             });
             map.on('click', 'incidents', (e) => window.dispatchEvent(new CustomEvent('cc-incident-open', { detail: { id: e.features[0].properties.id } })));
             map.on('click', 'reports', (e) => this.reportPopup(e.features[0]));
-            ['agents', 'team', 'reports', 'incidents'].forEach((id) => {
+            map.on('click', 'calls', (e) => {
+                if (map.queryRenderedFeatures(e.point, { layers: ['agents', 'incidents'] }).length) return;
+                this.callPopup(e.features[0]);
+            });
+            ['agents', 'team', 'reports', 'incidents', 'calls'].forEach((id) => {
                 map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'));
                 map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
             });
@@ -520,6 +533,35 @@ Alpine.data('commandMap', (config) => {
             window.dispatchEvent(new CustomEvent('cc-live', { detail: this.live }));
             map.getSource('agents').setData({ type: 'FeatureCollection', features: this.live.agents.map((a) => point(a.lng, a.lat, { ...a, colour: CC_AGENT[a.status] ?? CC_AGENT.off })) });
             map.getSource('reports').setData({ type: 'FeatureCollection', features: this.live.activities.map((a) => point(a.lng, a.lat, a)) });
+        },
+
+        async loadCalls() {
+            if (!config.callsMap) return;
+            try {
+                const res = await fetch(config.callsMap, { headers: { Accept: 'application/json' } });
+                if (!res.ok) return;
+                const data = await res.json();
+                this.callCount = data.features.length;
+                map.getSource('calls').setData(data);
+            } catch {
+                /* keep what is shown */
+            }
+        },
+
+        callPopup(feature) {
+            const p = feature.properties;
+            const state = { live: 'On the line now', follow_up: 'Needs a call back' }[p.state];
+            const html = `<p class="cc-pop-title">${ccEsc(p.name)}</p>
+                ${p.area ? `<p class="cc-pop-sub">${ccEsc(p.area)}</p>` : ''}
+                <p class="cc-pop-sub">${p.direction === 'inbound' ? '↙ Called us' : '↗ We called'} · ${ccEsc(p.time)}</p>
+                ${state ? `<p class="cc-pop-sub" style="color:#fff">${ccEsc(state)}</p>` : ''}
+                ${p.mood && p.mood !== 'null' ? `<p class="cc-pop-sub" style="color:#fff">Mood: ${ccEsc(p.mood)}</p>` : ''}
+                ${p.note && p.note !== 'null' ? `<p class="cc-pop-sub" style="color:#d8f3e3">“${ccEsc(p.note)}”</p>` : ''}
+                ${config.lineEnabled ? '<button type="button" class="cc-pop-btn" data-ring style="margin-right:4px">☎ Call</button>' : ''}<a class="cc-pop-btn" href="${ccEsc(config.callCentre)}">Call centre →</a>`;
+            const popup = new maplibregl.Popup({ offset: 12, maxWidth: '260px', className: 'cc-pop' }).setLngLat(feature.geometry.coordinates).setHTML(html).addTo(map);
+            popup.getElement().querySelector('[data-ring]')?.addEventListener('click', () => {
+                window.dispatchEvent(new CustomEvent('cc-ring', { detail: { payload: { user_id: Number(p.person) }, name: p.name } }));
+            });
         },
 
         async loadTeam() {
@@ -631,7 +673,6 @@ Alpine.data('commandMap', (config) => {
         callHere() {
             if (!this.picked) return;
             window.dispatchEvent(new CustomEvent('cc-lga', { detail: { id: this.picked.id, name: this.picked.name } }));
-            document.getElementById('call-desk')?.scrollIntoView({ behavior: 'smooth' });
         },
 
         home(animate = true) {
@@ -648,7 +689,7 @@ Alpine.data('commandMap', (config) => {
 
         toggleLayer(name) {
             this.layers[name] = !this.layers[name];
-            const ids = { incidents: ['incidents', 'incidents-halo'], heat: ['heat'], agents: ['agents', 'agents-halo'], team: ['team', 'team-names'], reports: ['reports'], pulses: ['pulses', 'pulses-core'] }[name];
+            const ids = { incidents: ['incidents', 'incidents-halo'], heat: ['heat'], agents: ['agents', 'agents-halo'], team: ['team', 'team-names'], reports: ['reports'], pulses: ['pulses', 'pulses-core'], calls: ['calls', 'calls-halo'] }[name];
             ids.forEach((id) => map.setLayoutProperty(id, 'visibility', this.layers[name] ? 'visible' : 'none'));
         },
 
@@ -722,7 +763,6 @@ Alpine.data('commandMap', (config) => {
             const payload = { user_id: Number(p.id) };
             popup.getElement().querySelector('[data-ring]')?.addEventListener('click', () => {
                 window.dispatchEvent(new CustomEvent('cc-ring', { detail: { payload, name: p.name } }));
-                document.getElementById('phone-line')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 popup.remove();
             });
             popup.getElement().querySelector('[data-dial]')?.addEventListener('click', () => {
@@ -774,7 +814,6 @@ Alpine.data('commandMap', (config) => {
             if (!this.report?.id) return;
             if (config.lineEnabled) {
                 window.dispatchEvent(new CustomEvent('cc-ring', { detail: { payload: { user_id: this.report.id }, name: this.report.name } }));
-                document.getElementById('phone-line')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
             } else {
                 window.dispatchEvent(new CustomEvent('cc-dial', { detail: { payload: { user_id: this.report.id } } }));
                 window.location.href = `tel:${this.report.phone}`;

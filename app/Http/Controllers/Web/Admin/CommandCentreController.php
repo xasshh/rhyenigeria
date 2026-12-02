@@ -45,22 +45,7 @@ class CommandCentreController extends Controller
             'areaNoun' => $state ? 'LGA' : 'state',
             'electionDate' => Setting::electionDate(),
             'electionLabel' => Setting::electionLabel(),
-            'contactKinds' => self::contactKinds(),
-            'line' => [
-                'enabled' => $voice->isConfigured(),
-                'number' => $voice->number() ? NigerianPhone::format(NigerianPhone::normalise($voice->number()) ?? $voice->number()) : null,
-                'deskPhone' => $voice->deskPhone() ? NigerianPhone::format($voice->deskPhone()) : null,
-                'url' => staff_route('command.calls'),
-                'store' => staff_route('command.calls.store'),
-                'handledUrl' => staff_route('command.calls.handled', '__ID__'),
-                'outcomeUrl' => staff_route('command.calls.outcome', '__ID__'),
-                'directUrl' => staff_route('command.calls.direct'),
-                'tokenUrl' => staff_route('command.calls.token'),
-                'presenceUrl' => staff_route('command.calls.presence'),
-                'incomingUrl' => staff_route('command.calls.incoming'),
-                'csrf' => csrf_token(),
-                'operatorPhone' => $request->user()->phone,
-            ],
+            'line' => $this->line($request, $voice),
             'config' => [
                 'feed' => staff_route('command.feed'),
                 'contacts' => staff_route('command.contacts'),
@@ -70,6 +55,11 @@ class CommandCentreController extends Controller
                 'person' => staff_route('command.people.show', '__ID__'),
                 'personTrail' => staff_route('command.people.trail', '__ID__'),
                 'lineEnabled' => $voice->isConfigured(),
+                'callCentre' => staff_route('command.call-centre'),
+                'calls' => staff_route('command.calls'),
+                'callsMap' => staff_route('command.calls.map'),
+                'directUrl' => staff_route('command.calls.direct'),
+                'csrf' => csrf_token(),
                 'area' => staff_route('command.area', '__ID__'),
                 'news' => staff_route('command.news'),
                 'incidents' => staff_route('command.incidents'),
@@ -85,6 +75,48 @@ class CommandCentreController extends Controller
                 'areasTotal' => count($shapes['areas']),
             ],
         ]);
+    }
+
+    /**
+     * The call centre: headset calling, the call log with feedback (how each person felt), and the
+     * call desk. The command centre itself only shows a summary and sends calls here.
+     */
+    public function callCentre(Request $request, AreaMap $map, AuditLogger $audit, AfricasTalkingVoice $voice): View
+    {
+        $state = $this->state($request);
+        $shapes = $state ? $map->lgas($state) : $map->states();
+        $audit->record($request, AuditLogger::CALL_CENTRE_OPENED);
+
+        return view('admin.call-centre', [
+            'state' => $state,
+            'areas' => collect($shapes['areas'])->map(fn ($a) => ['id' => $a['id'], 'name' => $a['name']])->sortBy('name')->values(),
+            'areaNoun' => $state ? 'LGA' : 'state',
+            'contactKinds' => self::contactKinds(),
+            'line' => $this->line($request, $voice),
+            'contactsUrl' => staff_route('command.contacts'),
+            'scope' => $state ? $state->name.' State' : 'Nigeria',
+        ]);
+    }
+
+    /** @return array<string, mixed> What the phone line panel needs. */
+    private function line(Request $request, AfricasTalkingVoice $voice): array
+    {
+        return [
+            'enabled' => $voice->isConfigured(),
+            'number' => $voice->number() ? NigerianPhone::format(NigerianPhone::normalise($voice->number()) ?? $voice->number()) : null,
+            'deskPhone' => $voice->deskPhone() ? NigerianPhone::format($voice->deskPhone()) : null,
+            'url' => staff_route('command.calls'),
+            'store' => staff_route('command.calls.store'),
+            'handledUrl' => staff_route('command.calls.handled', '__ID__'),
+            'outcomeUrl' => staff_route('command.calls.outcome', '__ID__'),
+            'feedbackUrl' => staff_route('command.calls.feedback', '__ID__'),
+            'directUrl' => staff_route('command.calls.direct'),
+            'tokenUrl' => staff_route('command.calls.token'),
+            'presenceUrl' => staff_route('command.calls.presence'),
+            'incomingUrl' => staff_route('command.calls.incoming'),
+            'csrf' => csrf_token(),
+            'operatorPhone' => $request->user()->phone,
+        ];
     }
 
     public function feed(Request $request, MemberDirectory $directory, LiveOperations $live): JsonResponse

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
+use App\Models\MemberProfile;
 use App\Models\User;
 use App\Models\VoiceCall;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -98,8 +99,55 @@ class PhoneLineTest extends TestCase
         config(['services.africastalking.api_key' => null]);
         $admin = User::factory()->superAdmin()->create();
 
-        $this->actingAs($admin)->get('/admin/command')->assertSee('not connected yet');
+        $this->actingAs($admin)->get('/admin/command/call-centre')->assertSee('not connected yet');
         $this->actingAs($admin)->postJson('/admin/command/calls', ['user_id' => 1])->assertStatus(503);
+    }
+
+    public function test_the_call_centre_is_its_own_page_and_the_command_centre_links_to_it(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+
+        $this->actingAs($admin)->get('/admin/command')->assertOk()
+            ->assertSee('/admin/command/call-centre', false)->assertSee('Call centre · today')->assertDontSee('Call desk · direct line');
+        $this->actingAs($admin)->get('/admin/command/call-centre')->assertOk()
+            ->assertSee('Call desk · direct line')->assertSee('Phone line');
+        $this->assertDatabaseHas('audit_logs', ['user_id' => $admin->id, 'action' => 'command_centre.call_centre_opened']);
+    }
+
+    public function test_feedback_on_an_answered_call_feeds_the_mood_summary_and_the_map(): void
+    {
+        $geo = $this->geography();
+        $admin = User::factory()->superAdmin()->create();
+        $member = User::factory()->member($geo['wardA'])->create(['name' => 'Musa Bello', 'phone' => '+2348031112222']);
+        MemberProfile::factory()->for($member)->create(['signup_lat' => 10.5, 'signup_lng' => 7.4]);
+        $call = VoiceCall::create(['direction' => 'outbound', 'status' => 'completed', 'contact_phone' => $member->phone, 'contact_user_id' => $member->id, 'operator_id' => $admin->id]);
+        VoiceCall::create(['direction' => 'inbound', 'status' => 'missed', 'contact_phone' => '+2348039998888']);
+
+        $this->actingAs($admin)->patchJson("/admin/command/calls/{$call->id}/feedback", ['mood' => 'happy'])->assertJsonValidationErrors('mood');
+        $this->actingAs($admin)->patchJson("/admin/command/calls/{$call->id}/feedback", ['mood' => 'supportive', 'note' => 'Will mobilise his street'])->assertOk();
+
+        $this->actingAs($admin)->getJson('/admin/command/calls')->assertOk()
+            ->assertJsonPath('summary.total', 2)->assertJsonPath('summary.answered', 1)->assertJsonPath('summary.inbound', 1)
+            ->assertJsonPath('summary.moods.supportive', 1)->assertJsonPath('summary.feedback.0.note', 'Will mobilise his street')
+            ->assertJsonPath('calls.1.mood', 'supportive');
+
+        // On the map at the member's pin; the unknown caller has nowhere to go.
+        $this->actingAs($admin)->getJson('/admin/command/calls/map')->assertOk()
+            ->assertJsonCount(1, 'features')
+            ->assertJsonPath('features.0.geometry.coordinates', [7.4, 10.5])
+            ->assertJsonPath('features.0.properties.state', 'supportive')
+            ->assertJsonPath('features.0.properties.name', 'Musa Bello');
+    }
+
+    public function test_the_phone_line_has_its_own_rate_limits(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+
+        // The page's own polling must not use up the allowance for placing calls or starting headset calling.
+        for ($i = 0; $i < 40; $i++) {
+            $this->actingAs($admin)->getJson('/admin/command/calls')->assertOk();
+        }
+        $this->actingAs($admin)->postJson('/admin/command/calls/presence', ['online' => true])->assertOk();
     }
 
     public function test_a_call_from_the_operators_own_phone_is_logged_and_its_outcome_kept(): void

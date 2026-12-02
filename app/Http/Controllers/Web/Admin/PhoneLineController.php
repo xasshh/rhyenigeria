@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -44,6 +45,8 @@ class PhoneLineController extends Controller
                 'direction' => $c->direction,
                 'channel' => $c->channel,
                 'note' => $c->note,
+                'mood' => $c->mood,
+                'answered' => $c->wasAnswered(),
                 'status' => $c->status,
                 'live' => $c->isLive(),
                 'needs_call_back' => $c->needsCallBack(),
@@ -59,7 +62,128 @@ class PhoneLineController extends Controller
                 'day' => CarbonImmutable::parse($c->created_at)->setTimezone($tz)->isToday() ? null : CarbonImmutable::parse($c->created_at)->setTimezone($tz)->format('j M'),
             ])->values(),
             'waiting' => $this->visible($request)->whereIn('status', VoiceCall::FOLLOW_UP)->whereNull('handled_at')->count(),
+            'summary' => $this->summary($request),
         ])->setPrivate();
+    }
+
+    /**
+     * Today at a glance (WAT): how many calls, answered and missed, who is on the line now, how
+     * people felt and the latest things they said. The command centre shows this.
+     *
+     * @return array<string, mixed>
+     */
+    private function summary(Request $request): array
+    {
+        $tz = config('membership.timezone');
+        $today = $this->visible($request)->where('created_at', '>=', now($tz)->startOfDay()->utc());
+
+        $counts = (clone $today)->toBase()->selectRaw("
+            count(*) as total,
+            count(*) filter (where direction = 'inbound') as inbound,
+            count(*) filter (where direction = 'outbound') as outbound,
+            count(*) filter (where status = 'completed') as answered,
+            coalesce(sum(duration_seconds), 0) as seconds
+        ")->first();
+
+        $moods = (clone $today)->whereNotNull('mood')->toBase()->selectRaw('mood, count(*) as n')->groupBy('mood')->pluck('n', 'mood');
+
+        $feedback = $this->visible($request)->whereNotNull('mood')->where('created_at', '>=', now()->subDays(3))
+            ->with('contact:id,name,lga_id', 'contact.lga:id,name')->latest('id')->limit(5)->get()
+            ->map(fn (VoiceCall $c) => [
+                'id' => $c->id,
+                'name' => $c->contact?->name ?? NigerianPhone::mask($c->contact_phone),
+                'area' => $c->contact?->lga?->name,
+                'mood' => $c->mood,
+                'note' => $c->note,
+                'time' => CarbonImmutable::parse($c->created_at)->setTimezone($tz)->format('H:i'),
+            ]);
+
+        return [
+            'total' => (int) $counts->total,
+            'inbound' => (int) $counts->inbound,
+            'outbound' => (int) $counts->outbound,
+            'answered' => (int) $counts->answered,
+            'minutes' => (int) round($counts->seconds / 60),
+            'live' => $this->visible($request)->whereIn('status', ['ringing', 'connected'])->where('created_at', '>=', now()->subHours(2))->count(),
+            'moods' => collect(VoiceCall::MOODS)->map(fn ($label, $key) => (int) ($moods[$key] ?? 0)),
+            'feedback' => $feedback->values(),
+        ];
+    }
+
+    /** How the person on an answered call felt, and what they said. */
+    public function feedback(Request $request, VoiceCall $call): JsonResponse
+    {
+        abort_unless($this->canSee($request, $call), 404);
+        $data = $request->validate([
+            'mood' => ['required', Rule::in(array_keys(VoiceCall::MOODS))],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], ['mood.required' => 'Choose how they felt.']);
+
+        $call->forceFill(['mood' => $data['mood'], 'note' => filled($data['note'] ?? null) ? $data['note'] : $call->note])->save();
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Calls from the last 24 hours on the map: at the person's pinned location, or near the middle of
+     * their ward or LGA. Unknown callers (no member record) have nowhere to go and are left out.
+     */
+    public function map(Request $request): JsonResponse
+    {
+        $tz = config('membership.timezone');
+        $rows = $this->visible($request)->from('voice_calls')
+            ->join('users', 'users.id', '=', 'voice_calls.contact_user_id')
+            ->leftJoin('member_profiles as mp', 'mp.user_id', '=', 'users.id')
+            ->leftJoin('wards', 'wards.id', '=', 'users.ward_id')
+            ->leftJoin('lgas', 'lgas.id', '=', 'users.lga_id')
+            ->where('voice_calls.created_at', '>=', now()->subDay())
+            ->latest('voice_calls.id')->limit(300)
+            ->get([
+                'voice_calls.id', 'voice_calls.direction', 'voice_calls.status', 'voice_calls.mood', 'voice_calls.note', 'voice_calls.created_at',
+                'voice_calls.handled_at', 'users.id as person_id', 'users.name', 'wards.name as ward', 'lgas.name as lga',
+                'mp.signup_lat', 'mp.signup_lng', 'users.pin_lat', 'users.pin_lng',
+                DB::raw('ST_X(ST_PointOnSurface(wards.boundary)) AS ward_lng, ST_Y(ST_PointOnSurface(wards.boundary)) AS ward_lat'),
+                DB::raw('ST_X(ST_PointOnSurface(lgas.boundary)) AS lga_lng, ST_Y(ST_PointOnSurface(lgas.boundary)) AS lga_lat'),
+            ]);
+
+        $features = $rows->map(function (VoiceCall $r) use ($tz) {
+            [$lng, $lat, $exact] = match (true) {
+                $r->pin_lat !== null => [(float) $r->pin_lng, (float) $r->pin_lat, true],
+                $r->signup_lat !== null => [(float) $r->signup_lng, (float) $r->signup_lat, true],
+                $r->ward_lat !== null => [(float) $r->ward_lng, (float) $r->ward_lat, false],
+                $r->lga_lat !== null => [(float) $r->lga_lng, (float) $r->lga_lat, false],
+                default => [null, null, false],
+            };
+            if ($lat === null) {
+                return null;
+            }
+            if (! $exact) {
+                $lng += (((crc32('x'.$r->person_id) % 1000) / 1000) - 0.5) * 0.04;
+                $lat += (((crc32('y'.$r->person_id) % 1000) / 1000) - 0.5) * 0.04;
+            }
+            $live = in_array($r->status, ['ringing', 'connected'], true);
+            $followUp = in_array($r->status, VoiceCall::FOLLOW_UP, true) && $r->handled_at === null;
+
+            return [
+                'type' => 'Feature',
+                'geometry' => ['type' => 'Point', 'coordinates' => [round($lng, 5), round($lat, 5)]],
+                'properties' => [
+                    'id' => (int) $r->id,
+                    'person' => (int) $r->person_id,
+                    'name' => $r->name,
+                    'area' => collect([$r->ward, $r->lga])->filter()->implode(', '),
+                    'direction' => $r->direction,
+                    'status' => $r->status,
+                    // One colour per call: live, needs a call back, or how the person felt.
+                    'state' => $live ? 'live' : ($followUp ? 'follow_up' : ($r->mood ?? 'done')),
+                    'mood' => $r->mood ? VoiceCall::MOODS[$r->mood] ?? null : null,
+                    'note' => $r->note,
+                    'time' => CarbonImmutable::parse($r->created_at)->setTimezone($tz)->format('H:i'),
+                ],
+            ];
+        })->filter()->values();
+
+        return response()->json(['type' => 'FeatureCollection', 'features' => $features])->setPrivate();
     }
 
     /** A token that lets this staff member's browser make and take calls on the campaign line (headset calling). */

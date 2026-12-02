@@ -31,6 +31,9 @@ class VoiceCall extends Model
     /** How an own-phone call went, as the operator reports it, and the status it leaves. */
     public const OUTCOMES = ['reached' => 'completed', 'no_answer' => 'no_answer', 'wrong_number' => 'wrong_number', 'call_later' => 'call_later'];
 
+    /** How the person on an answered call felt, as the operator records it afterwards. */
+    public const MOODS = ['supportive' => 'Supportive', 'undecided' => 'Undecided', 'unhappy' => 'Unhappy'];
+
     /** Statuses that mean someone still has to be called (back). */
     public const FOLLOW_UP = ['missed', 'voicemail', 'no_answer', 'call_later'];
 
@@ -59,6 +62,12 @@ class VoiceCall extends Model
     public function isLive(): bool
     {
         return in_array($this->status, ['ringing', 'connected'], true);
+    }
+
+    /** Someone spoke to the person, so there is feedback to record. */
+    public function wasAnswered(): bool
+    {
+        return $this->status === 'completed';
     }
 
     /** Nobody has spoken to this person yet (a missed call, a voice message, no answer, "call later"), and nobody has dealt with it. */

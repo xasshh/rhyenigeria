@@ -6,58 +6,7 @@
 @endphp
 <x-layouts.base title="Election Command Centre" noindex :map="true">
     <x-slot:head>
-        <meta name="theme-color" content="#030b07">
-        <style>
-            .cc { --bg:#030b07; --panel:rgba(8,26,17,.72); --line:rgba(46,204,113,.18); --glow:#2ee59d; --amber:#f2b705; --red:#ff4d4f; --text:#d8f3e3; --dim:#6f9a83;
-                  background: radial-gradient(1200px 600px at 70% -10%, rgba(46,229,157,.10), transparent 60%), radial-gradient(900px 500px at -10% 110%, rgba(242,183,5,.06), transparent 60%), var(--bg); color: var(--text); }
-            .cc-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
-            .cc-grid { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 48px 48px; opacity: .25; mask-image: radial-gradient(ellipse at center, #000 30%, transparent 80%); animation: cc-drift 40s linear infinite; }
-            .cc-scan { background: repeating-linear-gradient(to bottom, rgba(255,255,255,.025) 0 1px, transparent 1px 3px); }
-            .cc-scan::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, rgba(46,229,157,.06), transparent); height: 18%; animation: cc-sweep 7s linear infinite; }
-            .cc-panel { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(6px); box-shadow: inset 0 0 40px rgba(46,229,157,.04), 0 0 0 1px rgba(0,0,0,.4); }
-            .cc-panel::before, .cc-panel::after { content: ''; position: absolute; width: 14px; height: 14px; border-color: var(--glow); opacity: .8; pointer-events: none; }
-            .cc-panel::before { top: -1px; left: -1px; border-top: 2px solid; border-left: 2px solid; border-top-left-radius: 14px; }
-            .cc-panel::after { bottom: -1px; right: -1px; border-bottom: 2px solid; border-right: 2px solid; border-bottom-right-radius: 14px; }
-            .cc-label { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
-            .cc-value { text-shadow: 0 0 18px rgba(46,229,157,.35); }
-            .cc-bump { animation: cc-bump 1.6s ease-out; }
-            .cc-live { box-shadow: 0 0 0 0 rgba(255,77,79,.7); animation: cc-pulse 1.6s infinite; }
-            .cc-radar { background: conic-gradient(from 0deg, rgba(46,229,157,.0) 0deg, rgba(46,229,157,.0) 300deg, rgba(46,229,157,.28) 360deg); border-radius: 9999px; animation: cc-spin 6s linear infinite; mix-blend-mode: screen; }
-            .cc-rings { background: repeating-radial-gradient(circle, transparent 0 58px, rgba(46,229,157,.10) 58px 59px); border-radius: 9999px; }
-            .cc-hud { background: linear-gradient(to bottom, rgba(3,11,7,.85), transparent); }
-            .cc-crosshair::before, .cc-crosshair::after { content: ''; position: absolute; background: rgba(46,229,157,.35); }
-            .cc-crosshair::before { left: 50%; top: calc(50% - 14px); width: 1px; height: 28px; }
-            .cc-crosshair::after { top: 50%; left: calc(50% - 14px); height: 1px; width: 28px; }
-            .cc .maplibregl-ctrl-group { background: rgba(4,20,12,.9); border: 1px solid var(--line); }
-            .cc .maplibregl-ctrl-group button + button { border-top-color: var(--line); }
-            .cc .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1) hue-rotate(180deg) brightness(1.3); }
-            .cc .maplibregl-ctrl-attrib { background: rgba(3,11,7,.7); color: var(--dim); }
-            .cc .maplibregl-ctrl-attrib a { color: var(--dim); }
-            .cc-pop .maplibregl-popup-content { background: #04140c; color: var(--text); border: 1px solid rgba(46,229,157,.6); border-radius: 10px; box-shadow: 0 0 24px rgba(46,229,157,.3); font-family: ui-monospace, Menlo, monospace; font-size: 12px; padding: 10px 12px; }
-            .cc-pop .maplibregl-popup-tip { border-top-color: #04140c !important; border-bottom-color: #04140c !important; }
-            .cc-pop .maplibregl-popup-close-button { color: var(--dim); font-size: 16px; }
-            .cc-pop-title { color: #fff; font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
-            .cc-pop-sub { color: var(--dim); margin-top: 2px; }
-            .cc-pop-btn { display: inline-block; margin-top: 8px; background: var(--glow); color: #04140c; font-weight: 700; padding: 4px 10px; border-radius: 6px; border: 0; cursor: pointer; }
-            .cc-line { stroke-dasharray: 2000; stroke-dashoffset: 2000; animation: cc-draw 2.4s ease-out forwards; filter: drop-shadow(0 0 6px rgba(46,229,157,.8)); }
-            .cc-ticker { animation: cc-marquee 60s linear infinite; }
-            .cc-caret::after { content: '▌'; animation: cc-blink 1s steps(1) infinite; color: var(--glow); margin-left: 2px; }
-            .cc-boot-line { opacity: 0; animation: cc-fade .3s ease-out forwards; }
-            @keyframes cc-drift { to { background-position: 48px 48px; } }
-            @keyframes cc-sweep { from { top: -20%; } to { top: 110%; } }
-            @keyframes cc-bump { 0% { color: #fff; text-shadow: 0 0 28px rgba(46,229,157,1); } 100% { } }
-            @keyframes cc-pulse { 70% { box-shadow: 0 0 0 10px rgba(255,77,79,0); } 100% { box-shadow: 0 0 0 0 rgba(255,77,79,0); } }
-            @keyframes cc-spin { to { transform: rotate(360deg); } }
-            @keyframes cc-draw { to { stroke-dashoffset: 0; } }
-            @keyframes cc-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-            @keyframes cc-blink { 50% { opacity: 0; } }
-            @keyframes cc-fade { to { opacity: 1; } }
-            @media (prefers-reduced-motion: reduce) {
-                .cc *, .cc *::before, .cc *::after { animation: none !important; transition: none !important; }
-                .cc-line { stroke-dashoffset: 0; }
-                .cc-boot-line { opacity: 1; }
-            }
-        </style>
+        @include('admin.partials.cc-styles')
     </x-slot:head>
 
     <div id="cc-root" class="cc fixed inset-0 overflow-x-hidden overflow-y-auto" x-data="commandCentre(@js($config))">
@@ -89,6 +38,7 @@
                     <span class="rounded-full border border-[var(--line)] px-3 py-1 text-[var(--dim)]">WAT <span class="text-white" x-text="clock">--:--:--</span></span>
                     <span class="hidden rounded-full border border-[var(--line)] px-3 py-1 text-[var(--dim)] md:inline">SYNC <span :class="error ? 'text-[var(--red)]' : 'text-[var(--glow)]'" x-text="error ? 'LOST' : (syncedAgo ?? '…')"></span></span>
                     <span class="hidden rounded-full border border-[var(--amber)]/40 px-3 py-1 text-[var(--amber)] lg:inline">CLEARANCE · {{ strtoupper($config['clearance']) }}</span>
+                    <a href="{{ $config['callCentre'] }}" class="inline-flex items-center gap-1.5 rounded-full border border-[var(--glow)] bg-[var(--glow)]/15 px-3 py-1 font-bold text-white hover:bg-[var(--glow)]/25">☎ Call centre</a>
                     <button type="button" @click="fullscreen()" class="hidden rounded-full sm:inline-block border border-[var(--line)] px-3 py-1 text-[var(--text)] hover:border-[var(--glow)] hover:text-white">⛶ Full screen</button>
                     <a href="{{ auth()->user()->homeRoute() }}" class="rounded-full border border-[var(--line)] px-3 py-1 text-[var(--dim)] hover:text-white">Exit</a>
                 </div>
@@ -211,7 +161,7 @@
                         <div class="cc-mono absolute bottom-3 left-3 right-14 flex flex-wrap gap-1.5 text-[10px] sm:text-[11px]" x-show="ready" x-cloak>
                             <button type="button" @click="toggle3d()" :class="three ? 'border-[var(--glow)] bg-[var(--glow)]/20 text-white' : 'border-[var(--line)] bg-black/60 text-[var(--dim)]'" class="rounded-full border px-2.5 py-1 tracking-wider uppercase backdrop-blur">3D</button>
                             <button type="button" @click="togglePatrol()" :class="patrol ? 'border-[var(--red)] bg-[var(--red)]/25 text-white' : 'border-[var(--line)] bg-black/60 text-[var(--dim)]'" class="rounded-full border px-2.5 py-1 tracking-wider uppercase backdrop-blur"><span x-text="patrol ? '■ Patrolling' : '▶ Patrol'"></span></button>
-                            @foreach (['incidents' => ['Incidents', '#ff4d4f'], 'agents' => ['Live on shift', '#2ee59d'], 'team' => ['Coordinators & PU agents', '#f2b705'], 'reports' => ['Field reports', '#fb923c'], 'heat' => ['Members heat', '#22d3ee'], 'pulses' => ['Sign-ups today', '#f2b705']] as $layer => [$label, $dot])
+                            @foreach (['incidents' => ['Incidents', '#ff4d4f'], 'agents' => ['Live on shift', '#2ee59d'], 'team' => ['Coordinators & PU agents', '#f2b705'], 'reports' => ['Field reports', '#fb923c'], 'heat' => ['Members heat', '#22d3ee'], 'pulses' => ['Sign-ups today', '#f2b705'], 'calls' => ['Calls', '#a78bfa']] as $layer => [$label, $dot])
                                 <button type="button" @click="toggleLayer('{{ $layer }}')" :class="layers.{{ $layer }} ? 'border-[var(--glow)]/60 bg-black/60 text-white' : 'border-[var(--line)] bg-black/60 text-[var(--dim)] line-through'" class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 tracking-wider uppercase backdrop-blur"><span class="h-2 w-2 rounded-full" style="background: {{ $dot }}"></span>{{ $label }}</button>
                             @endforeach
                             <button type="button" @click="home()" class="rounded-full border border-[var(--line)] bg-black/60 px-2.5 py-1 tracking-wider text-[var(--dim)] uppercase backdrop-blur hover:text-white">⌂ Reset</button>
@@ -331,6 +281,79 @@
                     </section>
                 </div>
             </div>
+
+            {{-- Call centre at a glance (the calls themselves are on the call centre page) --}}
+            <section id="call-summary" class="cc-panel mt-3 p-5" aria-label="Call centre summary" x-data="callSummary(@js(['url' => $config['calls'], 'callCentre' => $config['callCentre'], 'directUrl' => $config['directUrl'], 'csrf' => $config['csrf'], 'lineEnabled' => $config['lineEnabled']]))">
+                {{-- Someone is ringing the line right now --}}
+                <template x-teleport="#cc-root">
+                    <a :href="callCentre" x-show="live.length" x-cloak x-transition class="fixed inset-x-3 top-3 z-50 mx-auto block max-w-xl rounded-xl border border-[var(--red)] bg-[#1a0507]/95 p-4 shadow-[0_0_40px_rgba(255,77,94,.45)] backdrop-blur" role="alert">
+                        <template x-for="c in live" :key="c.id">
+                            <div class="flex items-center gap-3">
+                                <span class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--red)] text-lg text-white"><span class="absolute inset-0 animate-ping rounded-full bg-[var(--red)]/60"></span>☎</span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="cc-mono text-[11px] font-bold tracking-[0.2em] text-[var(--red)] uppercase" x-text="c.status === 'connected' ? 'On the line now' : (c.direction === 'inbound' ? 'Incoming call' : 'Calling out')"></p>
+                                    <p class="truncate font-semibold text-white" x-text="c.name || 'Unknown caller'"></p>
+                                    <p class="cc-mono truncate text-xs text-[var(--text)]" x-text="c.phone_display + (c.area ? ' · ' + c.area : '')"></p>
+                                </div>
+                                <span class="cc-mono shrink-0 text-xs font-bold text-white">Open call centre →</span>
+                            </div>
+                        </template>
+                    </a>
+                </template>
+
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <p class="cc-label">☎ Call centre · today</p>
+                        <p class="mt-1 text-xs text-[var(--dim)]">Calls, call-backs and how people felt. Make and take calls in the call centre.</p>
+                    </div>
+                    <a :href="callCentre" class="cc-mono w-full rounded-lg bg-[var(--glow)] px-4 py-2.5 text-center text-sm font-bold text-[#04140c] shadow-[0_0_14px_rgba(46,229,157,.45)] hover:brightness-110 sm:w-auto">Open call centre →</a>
+                </div>
+
+                <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+                    <template x-for="[label, value, tone] in [['On the line now', s.live, 'red'], ['Calls today', s.total, ''], ['Answered', s.answered, 'glow'], ['Need a call back', waiting, 'amber'], ['Called us', s.inbound, ''], ['Talk time', s.minutes + ' min', '']]" :key="label">
+                        <div class="rounded-xl border border-[var(--line)] bg-black/25 p-3">
+                            <p class="cc-label" x-text="label"></p>
+                            <p class="cc-mono mt-1 text-2xl font-bold" :class="{ 'text-[var(--red)]': tone === 'red' && value, 'text-[var(--glow)]': tone === 'glow', 'text-[var(--amber)]': tone === 'amber' && value, 'text-white': !tone || !value }" x-text="value"></p>
+                        </div>
+                    </template>
+                </div>
+
+                <div class="mt-4 grid gap-4 lg:grid-cols-2">
+                    <div>
+                        <p class="cc-label">Mood of the people we spoke to today</p>
+                        <template x-if="moodTotal">
+                            <div>
+                                <div class="mt-2 flex h-3 overflow-hidden rounded-full bg-white/10">
+                                    <span class="bg-[var(--glow)]" :style="`width:${moodPct('supportive')}%`"></span>
+                                    <span class="bg-[var(--amber)]" :style="`width:${moodPct('undecided')}%`"></span>
+                                    <span class="bg-[var(--red)]" :style="`width:${moodPct('unhappy')}%`"></span>
+                                </div>
+                                <p class="cc-mono mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                                    <span class="text-[var(--glow)]">● Supportive <span class="text-white" x-text="s.moods.supportive + ' (' + moodPct('supportive') + '%)'"></span></span>
+                                    <span class="text-[var(--amber)]">● Undecided <span class="text-white" x-text="s.moods.undecided + ' (' + moodPct('undecided') + '%)'"></span></span>
+                                    <span class="text-[var(--red)]">● Unhappy <span class="text-white" x-text="s.moods.unhappy + ' (' + moodPct('unhappy') + '%)'"></span></span>
+                                </p>
+                            </div>
+                        </template>
+                        <p x-show="!moodTotal" class="cc-mono mt-2 text-sm text-[var(--dim)]">No feedback yet today. After each answered call, the operator marks how the person felt.</p>
+                    </div>
+                    <div>
+                        <p class="cc-label">What people are saying</p>
+                        <ul class="mt-2 space-y-2 text-sm">
+                            <template x-for="f in s.feedback" :key="f.id">
+                                <li class="flex gap-2">
+                                    <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :class="{ 'bg-[var(--glow)]': f.mood === 'supportive', 'bg-[var(--amber)]': f.mood === 'undecided', 'bg-[var(--red)]': f.mood === 'unhappy' }"></span>
+                                    <div class="min-w-0">
+                                        <p class="truncate"><span class="font-semibold text-white" x-text="f.name"></span><span class="cc-mono text-[11px] text-[var(--dim)]" x-text="(f.area ? ' · ' + f.area : '') + ' · ' + f.time"></span></p>
+                                        <p class="text-xs text-[var(--text)]" x-text="f.note || '(no comment)'"></p>
+                                    </div>
+                                </li>
+                            </template>
+                        </ul>
+                        <p x-show="!s.feedback.length" class="cc-mono mt-2 text-sm text-[var(--dim)]">Nothing yet.</p>
+                    </div>
+                </div>
+            </section>
 
             {{-- Incidents reported from the field --}}
             <section id="incidents" class="cc-panel mt-3 scroll-mt-4 p-5" aria-label="Incidents" x-data="incidentDesk(@js(['url' => $config['incidents'], 'showUrl' => $config['incidentShow'], 'csrf' => csrf_token()]))">
@@ -579,184 +602,6 @@
                 </section>
             </div>
 
-            {{-- Phone line (Africa's Talking) --}}
-            <section id="phone-line" class="cc-panel mt-3 scroll-mt-4 p-5" aria-label="Phone line" x-data="phoneLine(@js($line))" @cc-ring.window="ring($event.detail.payload, $event.detail.name)" @cc-dial.window="dialled($event.detail.payload)">
-                {{-- Someone is ringing the line right now --}}
-                <template x-teleport="#cc-root">
-                    <div x-show="live.length" x-cloak x-transition class="fixed inset-x-3 top-3 z-50 mx-auto max-w-xl rounded-xl border border-[var(--red)] bg-[#1a0507]/95 p-4 shadow-[0_0_40px_rgba(255,77,94,.45)] backdrop-blur" role="alert">
-                    <template x-for="c in live" :key="c.id">
-                        <div class="flex items-center gap-3">
-                            <span class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--red)] text-lg text-white"><span class="absolute inset-0 animate-ping rounded-full bg-[var(--red)]/60"></span>☎</span>
-                            <div class="min-w-0">
-                                <p class="cc-mono text-[11px] font-bold tracking-[0.2em] text-[var(--red)] uppercase" x-text="c.status === 'connected' ? 'On the line now' : 'Incoming call'"></p>
-                                <p class="truncate font-semibold text-white" x-text="c.name || 'Unknown caller'"></p>
-                                <p class="cc-mono truncate text-xs text-[var(--text)]" x-text="c.phone_display + (c.area ? ' · ' + c.area : '')"></p>
-                            </div>
-                        </div>
-                    </template>
-                </div>
-                </template>
-
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <p class="cc-label">☏ Phone line <span x-show="waiting" x-cloak class="ml-2 rounded bg-[var(--amber)]/20 px-1.5 py-0.5 text-[var(--amber)]" x-text="waiting + ' to follow up'"></span></p>
-                        @if ($line['enabled'])
-                            <p class="mt-1 text-xs text-[var(--dim)]">Campaign number <span class="cc-mono text-[var(--glow)]">{{ $line['number'] }}</span>. With headset calling on, Call rings the person straight from this computer. Otherwise the command centre phone <span class="cc-mono text-[var(--glow)]">{{ $line['deskPhone'] ?? '' }}</span> rings first — pick it up and you are connected. Calls to the campaign number ring here and on that phone. Every call is recorded.</p>
-                        @else
-                            <p class="mt-1 text-xs text-[var(--amber)]">The campaign phone line is not connected yet. Until it is, Call uses your own phone and the call is logged here, so mark how it went when you hang up. When the hotline phone rings, log the call with <span class="text-[var(--glow)]">+ Log incoming call</span>.</p>
-                        @endif
-                    </div>
-                    @unless ($line['enabled'])<button type="button" @click="logOpen = !logOpen" class="cc-mono w-full shrink-0 rounded-lg border border-[var(--glow)]/50 px-3 py-2 text-xs font-bold text-[var(--glow)] hover:bg-[var(--glow)]/10 sm:w-auto" :aria-expanded="logOpen">+ Log incoming call</button>@endunless
-                </div>
-
-                @if ($line['enabled'])
-                    {{-- Headset calling: this computer makes and takes calls on the campaign number --}}
-                    <div class="mt-4 rounded-xl border p-4" :class="soft === 'off' ? 'border-[var(--line)] bg-black/25' : 'border-[var(--glow)]/60 bg-[var(--glow)]/5'">
-                        <div x-show="soft === 'off'" class="flex flex-wrap items-center justify-between gap-3">
-                            <p class="text-sm text-[var(--text)]">🎧 <span class="font-semibold text-white">Call from this computer.</span> Plug in a headset, press Start, then press <span class="text-[var(--glow)]">Call</span> next to anyone. Calls to the campaign number will ring here too.</p>
-                            <button type="button" @click="startSoftphone()" class="cc-mono w-full shrink-0 rounded-lg bg-[var(--glow)] px-4 py-2.5 text-sm font-bold text-[#04140c] hover:brightness-110 sm:w-auto">▶ Start taking calls</button>
-                        </div>
-                        <p x-show="soft === 'starting'" x-cloak class="cc-mono text-sm text-[var(--glow)]">Connecting… if the browser asks to use the microphone, press Allow.</p>
-                        <div x-show="soft === 'ready'" x-cloak class="flex flex-wrap items-center justify-between gap-3">
-                            <p class="flex items-center gap-2 text-sm text-white"><span class="relative flex h-3 w-3"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--glow)] opacity-60"></span><span class="relative inline-flex h-3 w-3 rounded-full bg-[var(--glow)]"></span></span> <span><span class="font-semibold">Ready.</span> Press Call next to anyone. Keep this page open so incoming calls ring here.</span></p>
-                            <button type="button" @click="stopSoftphone()" class="cc-mono shrink-0 rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs text-[var(--dim)] hover:text-white">Stop</button>
-                        </div>
-                        <div x-show="soft === 'calling' || soft === 'oncall'" x-cloak class="flex flex-wrap items-center justify-between gap-3">
-                            <div class="min-w-0">
-                                <p class="cc-mono text-[11px] font-bold tracking-[0.2em] uppercase" :class="soft === 'oncall' ? 'text-[var(--glow)]' : 'text-[var(--amber)]'" x-text="soft === 'oncall' ? 'On call · ' + duration(talkSeconds || 1) : 'Ringing…'"></p>
-                                <p class="truncate font-semibold text-white" x-text="softWho || incomingName"></p>
-                            </div>
-                            <div class="flex w-full gap-2 sm:w-auto">
-                                <button type="button" x-show="soft === 'oncall'" @click="toggleMute()" class="cc-mono flex-1 rounded-lg border px-4 py-2.5 text-sm font-bold sm:flex-none" :class="muted ? 'border-[var(--amber)] bg-[var(--amber)]/20 text-[var(--amber)]' : 'border-[var(--line)] text-white'" x-text="muted ? '🔇 Unmute' : '🎙 Mute'"></button>
-                                <button type="button" @click="hangUp()" class="cc-mono flex-1 rounded-lg bg-[var(--red)] px-5 py-2.5 text-sm font-bold text-white hover:brightness-110 sm:flex-none">✕ Hang up</button>
-                            </div>
-                        </div>
-                        <p x-show="softError" x-cloak x-text="softError" class="cc-mono mt-2 text-sm text-[var(--red)]"></p>
-                    </div>
-
-                    {{-- A call is ringing on this computer --}}
-                    <template x-teleport="#cc-root">
-                        <div x-show="soft === 'incoming'" x-cloak x-transition class="fixed inset-x-3 bottom-4 z-50 mx-auto max-w-md rounded-2xl border border-[var(--glow)] bg-[#03140c]/95 p-5 shadow-[0_0_50px_rgba(0,255,156,.35)] backdrop-blur" role="alertdialog" aria-label="Incoming call">
-                            <p class="cc-mono text-[11px] font-bold tracking-[0.2em] text-[var(--glow)] uppercase">☎ Incoming call</p>
-                            <p class="mt-1 truncate text-lg font-semibold text-white" x-text="incomingName"></p>
-                            <div class="mt-4 grid grid-cols-2 gap-3">
-                                <button type="button" @click="answer()" class="cc-mono rounded-xl bg-[var(--glow)] py-3 text-base font-bold text-[#04140c] hover:brightness-110">✓ Answer</button>
-                                <button type="button" @click="hangUp()" class="cc-mono rounded-xl bg-[var(--red)] py-3 text-base font-bold text-white hover:brightness-110">✕ Decline</button>
-                            </div>
-                        </div>
-                    </template>
-                @endif
-
-                <form x-show="logOpen" x-cloak x-transition @submit.prevent="logIncoming()" class="mt-4 grid gap-3 rounded-xl border border-[var(--line)] bg-black/25 p-4 sm:grid-cols-[12rem_auto_1fr_auto] sm:items-end">
-                    <label class="cc-mono flex flex-col gap-1 text-[11px] tracking-wider text-[var(--dim)] uppercase">
-                        Caller's number
-                        <input type="tel" x-model="log.phone" required placeholder="0803 000 0000" class="rounded-lg border border-[var(--line)] bg-black/40 px-3 py-2 text-sm tracking-normal text-[var(--text)] normal-case placeholder:text-[var(--dim)] focus:border-[var(--glow)] focus:outline-none">
-                    </label>
-                    <div class="cc-mono flex gap-1 text-xs" role="radiogroup" aria-label="Was the call answered?">
-                        <button type="button" @click="log.answered = true" :class="log.answered ? 'border-[var(--glow)] bg-[var(--glow)]/15 text-white' : 'border-[var(--line)] text-[var(--dim)]'" class="flex-1 rounded-lg border px-3 py-2" :aria-checked="log.answered" role="radio">Answered</button>
-                        <button type="button" @click="log.answered = false" :class="!log.answered ? 'border-[var(--amber)] bg-[var(--amber)]/15 text-white' : 'border-[var(--line)] text-[var(--dim)]'" class="flex-1 rounded-lg border px-3 py-2" :aria-checked="!log.answered" role="radio">Missed</button>
-                    </div>
-                    <label class="cc-mono flex flex-col gap-1 text-[11px] tracking-wider text-[var(--dim)] uppercase">
-                        What it was about (optional)
-                        <input type="text" x-model="log.note" maxlength="255" placeholder="e.g. Agents in Zaria need materials" class="rounded-lg border border-[var(--line)] bg-black/40 px-3 py-2 text-sm tracking-normal text-[var(--text)] normal-case placeholder:text-[var(--dim)] focus:border-[var(--glow)] focus:outline-none">
-                    </label>
-                    <button type="submit" class="cc-mono rounded-lg bg-[var(--glow)] px-4 py-2 text-xs font-bold text-[#04140c] hover:brightness-110">Save</button>
-                    <p x-show="logError" x-text="logError" class="cc-mono text-sm text-[var(--red)] sm:col-span-4"></p>
-                </form>
-
-                <p x-show="notice" x-cloak x-transition class="cc-mono mt-3 rounded-lg border px-3 py-2 text-sm" :class="noticeError ? 'border-[var(--red)]/60 text-[var(--red)]' : 'border-[var(--glow)]/50 text-[var(--glow)]'" x-text="notice" role="status"></p>
-
-                <ul class="mt-4 divide-y divide-[var(--line)] text-sm">
-                    <template x-for="c in calls" :key="c.id">
-                        <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
-                            <span class="cc-mono w-5 shrink-0 text-center text-base" :class="c.direction === 'inbound' ? 'text-[var(--amber)]' : 'text-[var(--glow)]'" :title="c.direction === 'inbound' ? 'Called us' : 'We called'" x-text="c.direction === 'inbound' ? '↙' : '↗'"></span>
-                            <div class="min-w-0 flex-1">
-                                <p class="truncate"><span class="font-semibold text-white" x-text="c.name || c.phone_display"></span> <span class="text-[var(--dim)]" x-show="c.name" x-text="'· ' + c.phone_display"></span></p>
-                                <p class="cc-mono truncate text-[11px] text-[var(--dim)]">
-                                    <span x-text="(c.day ? c.day + ' ' : '') + c.time"></span><span x-show="c.area" x-text="' · ' + c.area"></span><span x-show="c.operator" x-text="' · by ' + c.operator"></span><span x-show="c.duration" x-text="' · ' + duration(c.duration)"></span><span x-show="c.channel === 'phone'"> · own phone</span>
-                                </p>
-                                <p x-show="c.note" class="mt-0.5 text-xs text-[var(--text)]" x-text="c.note"></p>
-                            </div>
-                            <span class="cc-mono shrink-0 rounded px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase" :class="statusClass(c)" x-text="statusLabel(c)"></span>
-                            {{-- An own-phone call: how did it go? --}}
-                            <div class="cc-mono grid w-full grid-cols-2 gap-1.5 text-[11px] sm:flex sm:w-auto" x-show="c.status === 'dialled'">
-                                <button type="button" @click="setOutcome(c, 'reached')" class="rounded-lg bg-[var(--glow)] px-2.5 py-1.5 font-bold text-[#04140c] hover:brightness-110">Reached</button>
-                                <button type="button" @click="setOutcome(c, 'no_answer')" class="rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-[var(--text)] hover:border-[var(--amber)]">No answer</button>
-                                <button type="button" @click="setOutcome(c, 'wrong_number')" class="rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-[var(--text)] hover:border-[var(--red)]">Wrong number</button>
-                                <button type="button" @click="setOutcome(c, 'call_later')" class="rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-[var(--text)] hover:border-[var(--amber)]">Call later</button>
-                            </div>
-                            <div class="flex w-full items-center gap-2 sm:w-auto" x-show="c.recording || c.needs_call_back">
-                                <template x-if="c.recording">
-                                    <div class="flex w-full items-center gap-2 sm:w-auto">
-                                        <span class="cc-mono shrink-0 text-[11px] font-bold tracking-wider text-[var(--amber)] uppercase" x-text="c.direction === 'inbound' && c.status !== 'completed' ? '🎙 Voice message' : '● Recording'"></span>
-                                        <audio :src="c.recording" controls preload="none" class="h-9 w-full min-w-[200px] sm:w-[260px]"></audio>
-                                    </div>
-                                </template>
-                                <button type="button" x-show="enabled && c.needs_call_back" @click="callBack(c)" :disabled="busy" class="cc-mono shrink-0 rounded-lg bg-[var(--glow)] px-3 py-1.5 text-xs font-bold text-[#04140c] hover:brightness-110 disabled:opacity-50">☎ Call back</button>
-                                <a x-show="!enabled && c.needs_call_back && c.phone.startsWith('+')" :href="`tel:${c.phone}`" @click="dialled({ call_id: c.id })" class="cc-mono shrink-0 rounded-lg bg-[var(--glow)] px-3 py-1.5 text-xs font-bold text-[#04140c] hover:brightness-110">☎ Call back</a>
-                                <button type="button" x-show="c.needs_call_back" @click="markHandled(c)" class="cc-mono shrink-0 rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-[11px] text-[var(--dim)] hover:text-white">Done</button>
-                            </div>
-                        </li>
-                    </template>
-                </ul>
-                <p x-show="!calls.length" class="cc-mono mt-2 text-sm text-[var(--dim)]">No calls yet.</p>
-            </section>
-
-            {{-- Call desk --}}
-            <section id="call-desk" class="cc-panel mt-3 scroll-mt-4 p-5" aria-label="Call desk" x-data="callDesk(@js(['url' => $config['contacts'], 'kinds' => $contactKinds]))" @cc-lga.window="pickLga($event.detail)">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <p class="cc-label">☎ Call desk · direct line to the field</p>
-                        <p class="mt-1 hidden text-xs text-[var(--dim)] sm:block">@if ($line['enabled'])Press <span class="text-[var(--glow)]">Call</span> — with headset calling on it rings from this computer, otherwise the command centre phone rings first. @else Tap <span class="text-[var(--glow)]">Call</span> to ring from this device. @endif<span class="text-[var(--glow)]">WhatsApp</span> opens a chat. Click an {{ $areaNoun }} on the map to see its people.</p>
-                    </div>
-                    <div class="cc-mono flex w-full flex-col gap-2 text-sm sm:w-auto sm:flex-row sm:items-center">
-                        @if ($state)
-                            <select x-model="lga" @change="search()" class="w-full rounded-lg sm:w-auto border border-[var(--line)] bg-black/40 px-3 py-2 text-[var(--text)] focus:border-[var(--glow)] focus:outline-none" aria-label="LGA">
-                                <option value="">All LGAs</option>
-                                @foreach (collect($map['areas'])->sortBy('name') as $area)
-                                    <option value="{{ $area['id'] }}">{{ $area['name'] }}</option>
-                                @endforeach
-                            </select>
-                        @endif
-                        <input type="search" x-model="q" @input.debounce.350ms="search()" placeholder="Name, phone or member no." class="w-full rounded-lg sm:w-64 border border-[var(--line)] bg-black/40 px-3 py-2 text-[var(--text)] placeholder:text-[var(--dim)] focus:border-[var(--glow)] focus:outline-none" aria-label="Search contacts">
-                    </div>
-                </div>
-
-                <div class="cc-mono -mx-5 mt-4 flex gap-2 overflow-x-auto px-5 pb-1 text-xs sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="tablist">
-                    <button type="button" @click="setKind('')" :class="kind === '' ? 'border-[var(--glow)] bg-[var(--glow)]/15 text-white' : 'border-[var(--line)] text-[var(--dim)] hover:text-white'" class="shrink-0 rounded-full border px-3 py-1.5 tracking-wider whitespace-nowrap uppercase">All <span class="text-[var(--glow)]" x-text="fmt(total)"></span></button>
-                    <template x-for="[key, label] in Object.entries(kinds)" :key="key">
-                        <button type="button" @click="setKind(key)" :class="kind === key ? 'border-[var(--glow)] bg-[var(--glow)]/15 text-white' : 'border-[var(--line)] text-[var(--dim)] hover:text-white'" class="shrink-0 rounded-full border px-3 py-1.5 tracking-wider whitespace-nowrap uppercase">
-                            <span x-text="label + 's'"></span> <span class="text-[var(--glow)]" x-text="fmt(counts[key] ?? 0)"></span>
-                        </button>
-                    </template>
-                </div>
-
-                <ul class="mt-4 grid gap-2 md:grid-cols-2 2xl:grid-cols-3">
-                    <template x-for="c in contacts" :key="c.id">
-                        <li class="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--line)] bg-black/25 p-3 transition-colors hover:border-[var(--glow)]/60 sm:flex-nowrap">
-                            <div class="min-w-0 basis-full sm:basis-auto sm:flex-1">
-                                <p class="flex items-center gap-2">
-                                    <a :href="c.profile ?? '#'" :class="c.profile ? 'hover:underline' : 'pointer-events-none'" class="truncate font-semibold text-white" x-text="c.name"></a>
-                                    <span x-show="c.on_shift" class="cc-mono inline-flex shrink-0 items-center gap-1 rounded bg-[var(--glow)]/15 px-1.5 py-0.5 text-[10px] font-bold text-[var(--glow)]"><span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--glow)]"></span>ON SHIFT</span>
-                                </p>
-                                <p class="cc-mono mt-0.5 truncate text-[11px] tracking-wider uppercase" :class="c.kind === 'member' ? 'text-[var(--dim)]' : 'text-[var(--amber)]'" x-text="c.label + (c.area ? ' · ' + c.area : '')"></p>
-                                <p class="cc-mono mt-1 text-sm text-[var(--text)]" x-text="c.phone_display"></p>
-                            </div>
-                            @if ($line['enabled'])
-                                <button type="button" @click="$dispatch('cc-ring', { payload: { user_id: c.id }, name: c.name })" class="cc-mono inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--glow)] px-3 py-2.5 sm:flex-none sm:py-2 text-xs font-bold text-[#04140c] shadow-[0_0_14px_rgba(46,229,157,.45)] hover:brightness-110" :aria-label="`Call ${c.name} on the campaign line`">☎ Call</button>
-                            @else
-                                <a :href="`tel:${c.phone}`" @click="$dispatch('cc-dial', { payload: { user_id: c.id } })" class="cc-mono inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--glow)] px-3 py-2.5 sm:flex-none sm:py-2 text-xs font-bold text-[#04140c] shadow-[0_0_14px_rgba(46,229,157,.45)] hover:brightness-110" :aria-label="`Call ${c.name}`">☎ Call</a>
-                            @endif
-                            <a :href="`https://wa.me/${c.whatsapp}`" target="_blank" rel="noopener" class="cc-mono inline-flex flex-1 shrink-0 items-center justify-center rounded-lg border border-[var(--glow)]/50 px-3 py-2.5 sm:flex-none sm:py-2 text-xs font-bold text-[var(--glow)] hover:bg-[var(--glow)]/10" :aria-label="`WhatsApp ${c.name}`">WhatsApp</a>
-                        </li>
-                    </template>
-                </ul>
-                <p x-show="!loading && !contacts.length" class="cc-mono mt-4 text-sm text-[var(--dim)]">No one matches.</p>
-                <p x-show="error" x-cloak class="cc-mono mt-4 text-sm text-[var(--red)]">Could not load contacts. Try again.</p>
-                <div class="mt-4 flex justify-center" x-show="hasMore">
-                    <button type="button" @click="more()" :disabled="loading" class="cc-mono rounded-full border border-[var(--line)] px-4 py-2 text-xs tracking-wider text-[var(--text)] uppercase hover:border-[var(--glow)]">Load more</button>
-                </div>
-            </section>
         </div>
 
         {{-- Ticker --}}
