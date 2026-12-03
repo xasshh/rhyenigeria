@@ -265,7 +265,8 @@
                          Posts past the first six wait, hidden and unconverted, until "Load more". --}}
                     <div class="mt-8 grid items-start gap-6 md:grid-cols-2 lg:grid-cols-3" data-x-feed>
                         @foreach ($xPosts as $post)
-                            <div class="min-w-0" data-x-item @if ($loop->index >= \App\Models\XPost::HOMEPAGE_COUNT) hidden @endif>
+                            {{-- Phones show three to start with (each embedded post is tall); "Load more" shows the rest. --}}
+                            <div @class(['min-w-0', 'max-md:hidden' => $loop->index >= 3 && $loop->index < \App\Models\XPost::HOMEPAGE_COUNT]) data-x-item @if ($loop->index >= 3 && $loop->index < \App\Models\XPost::HOMEPAGE_COUNT) data-x-phone @endif @if ($loop->index >= \App\Models\XPost::HOMEPAGE_COUNT) hidden @endif>
                                 <blockquote @class(['twitter-tweet' => $loop->index < \App\Models\XPost::HOMEPAGE_COUNT, 'm-0!']) data-dnt="true" data-conversation="none" data-align="center">
                                     <a href="{{ $post->url() }}" class="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-5 font-body text-ink hover:border-action">
                                         <span>
@@ -278,8 +279,8 @@
                             </div>
                         @endforeach
                     </div>
-                    @if ($xPosts->count() > \App\Models\XPost::HOMEPAGE_COUNT)
-                        <div class="mt-8 flex justify-center">
+                    @if ($xPosts->count() > 3)
+                        <div @class(['mt-8 flex justify-center', 'md:hidden' => $xPosts->count() <= \App\Models\XPost::HOMEPAGE_COUNT])>
                             <button type="button" class="btn-ghost px-8" data-x-more>Load more posts</button>
                         </div>
                     @endif
@@ -299,13 +300,20 @@
                         load();
                     }
                     more?.addEventListener('click', () => {
+                        // On a phone, first show the rest of the opening six.
+                        const phone = [...feed.querySelectorAll('[data-x-phone]')].filter((item) => item.classList.contains('max-md:hidden'));
+                        if (phone.length && window.matchMedia('(max-width: 767px)').matches) {
+                            phone.forEach((item) => item.classList.remove('max-md:hidden'));
+                            if (!feed.querySelector('[data-x-item][hidden]')) more.parentElement.remove();
+                            return;
+                        }
                         const next = [...feed.querySelectorAll('[data-x-item][hidden]')].slice(0, step);
                         next.forEach((item) => {
                             item.hidden = false;
                             item.querySelector('blockquote').classList.add('twitter-tweet');
                             window.twttr?.widgets?.load(item);
                         });
-                        if (!feed.querySelector('[data-x-item][hidden]')) more.remove();
+                        if (!feed.querySelector('[data-x-item][hidden]')) more.parentElement.remove();
                     });
                 })();
             </script>

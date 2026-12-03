@@ -58,12 +58,18 @@ class XPostTest extends TestCase
 
     public function test_the_homepage_shows_six_posts_then_load_more(): void
     {
-        XPost::factory()->count(6)->create();
+        XPost::factory()->count(3)->create();
         $this->get('/')->assertOk()->assertDontSee('Load more posts');
+
+        // Six: computers show them all; phones show three and offer the rest.
+        XPost::factory()->count(3)->create();
+        $html = $this->get('/')->assertOk()->assertSee('Load more posts')->getContent();
+        $this->assertStringContainsString('class="mt-8 flex justify-center md:hidden"', $html);
+        $this->assertSame(3, preg_match_all('/data-x-item\s+data-x-phone/', $html));
 
         XPost::factory()->count(3)->create();
         $html = $this->get('/')->assertOk()->assertSee('Load more posts')->getContent();
-        $this->assertSame(9, substr_count($html, 'class="min-w-0" data-x-item'));
+        $this->assertSame(9, preg_match_all('/<div[^>]+data-x-item/', $html));
         $this->assertSame(3, preg_match_all('/data-x-item\s+hidden/', $html));
         $this->assertSame(6, substr_count($html, 'class="twitter-tweet'));
     }

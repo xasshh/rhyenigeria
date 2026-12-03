@@ -84,7 +84,7 @@ $brands = [
         'name_kicker' => 'Contact and Mobilisation Directorate',
         'icons' => 'icons/us27',
         'partner_logos' => [
-            ['images/logo-apc.png', 200, 182, 'APC', 'h-[38px] sm:h-[52px]'],
+            ['images/logo-apc.png', 200, 182, 'APC', 'h-[32px] sm:h-[52px]'],
         ],
         'features' => ['empowerment' => false, 'agent_signup' => false, 'nin_required' => true, 'dp_partner_logos' => true],
         'state_code' => 'KD',

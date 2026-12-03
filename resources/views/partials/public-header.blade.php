@@ -42,22 +42,22 @@
     </div>
 
     {{-- Navigation --}}
-    <header class="mx-auto flex max-w-[1440px] items-center justify-between gap-6 px-5 py-4 sm:px-8 lg:px-[66px] lg:py-5">
-        <a href="{{ $home }}" class="flex shrink-0 items-center gap-4 sm:gap-9" aria-label="{{ config('site.name') }} home">
-            <img src="{{ asset(config('site.logo.0')) }}" alt="{{ config('site.short') }} — {{ config('site.name') }}" class="{{ config('site.logo_size', 'h-[40px] sm:h-[56px]') }} w-auto" width="{{ config('site.logo.1') }}" height="{{ config('site.logo.2') }}">
+    <header class="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-3 sm:gap-6 sm:px-8 sm:py-4 lg:px-[66px] lg:py-5">
+        <a href="{{ $home }}" class="flex min-w-0 items-center gap-3 sm:gap-9" aria-label="{{ config('site.name') }} home">
+            <img src="{{ asset(config('site.logo.0')) }}" alt="{{ config('site.short') }} — {{ config('site.name') }}" class="{{ config('site.logo_size', 'h-[40px] sm:h-[56px]') }} w-auto shrink-0" width="{{ config('site.logo.1') }}" height="{{ config('site.logo.2') }}">
             @unless (config('site.logo_has_name'))
                 <span class="-ml-2 flex flex-col sm:-ml-5">
                     @if (config('site.name_kicker'))
-                        <span class="text-[10px] leading-tight font-bold tracking-[0.08em] text-brand uppercase sm:text-xs">{{ config('site.name_kicker') }}</span>
+                        <span class="hidden text-[10px] leading-tight font-bold tracking-[0.08em] text-brand uppercase sm:block sm:text-xs">{{ config('site.name_kicker') }}</span>
                     @endif
-                    <span class="font-headline text-[17px] leading-tight font-extrabold tracking-[-0.02em] text-forest sm:text-[22px]">{{ config('site.name') }}</span>
+                    <span class="max-w-[8.5rem] font-headline text-[15px] leading-tight font-extrabold tracking-[-0.02em] text-forest sm:max-w-none sm:text-[22px]">{{ config('site.name') }}</span>
                 </span>
             @endunless
             @foreach (config('site.partner_logos') as $i => [$src, $w, $h, $alt, $size])
                 @if ($i === 0)
-                    <span class="h-8 w-px bg-brand/20 sm:h-10" aria-hidden="true"></span>
+                    <span class="h-8 w-px shrink-0 bg-brand/20 sm:h-10" aria-hidden="true"></span>
                 @endif
-                <img src="{{ asset($src) }}" alt="{{ $alt }}" class="{{ $size }} w-auto" width="{{ $w }}" height="{{ $h }}">
+                <img src="{{ asset($src) }}" alt="{{ $alt }}" class="{{ $size }} w-auto shrink-0" width="{{ $w }}" height="{{ $h }}">
             @endforeach
         </a>
 
