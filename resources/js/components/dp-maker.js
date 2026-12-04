@@ -239,6 +239,10 @@ export default (config) => ({
 
         // Footer.
         ctx.fillStyle = '#eef1ef'; ctx.fillRect(0, 1281, W, 69);
+        if (f.credit) {
+            ctx.fillStyle = '#6b7280'; ctx.font = font(600, 21); ctx.fillText('Powered by', 45, 1310);
+            ctx.fillStyle = APC.dark; fitText(ctx, f.credit, 640, 25, 800); ctx.fillText(f.credit, 45, 1338);
+        }
         if (f.footer) {
             ctx.fillStyle = '#4b5563'; ctx.font = font(700, 28); ctx.textAlign = 'right';
             ctx.fillText(f.footer, W - 45, 1326); ctx.textAlign = 'left';

@@ -99,7 +99,7 @@ $brands = [
         ],
         'dp_placeholders' => ['images/slides/tinubu-portrait.webp', 'images/slides/uba-sani-portrait.webp'],
         // 'flyer': the DP page also makes a portrait flyer (logos, statement, round photo, name, social band).
-        'dp_flyer' => ['tab' => ['Kaduna State', '2027'], 'band' => 'Tinubu & Uba Sani 2027', 'footer' => 'ubasani2027.com'],
+        'dp_flyer' => ['tab' => ['Kaduna State', '2027'], 'band' => 'Tinubu & Uba Sani 2027', 'footer' => 'ubasani2027.com', 'credit' => 'Directorate of Contact and Mobilization'],
         'dp_messages' => [
             ['kicker' => 'I will vote', 'headline' => 'Tinubu and Uba Sani 2027', 'flyer' => 'I will vote Tinubu and Uba Sani in 2027. Sau biyu!'],
             ['kicker' => 'My vote is ready', 'headline' => 'Tinubu and Uba Sani, sau biyu', 'flyer' => 'My PVC is ready. On election day, my vote goes to Tinubu and Uba Sani. Sau biyu!'],
