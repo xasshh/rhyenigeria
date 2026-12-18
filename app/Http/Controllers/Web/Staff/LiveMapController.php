@@ -44,7 +44,7 @@ class LiveMapController extends Controller
         return response()->json($live->feed($request->user(), $this->stateId($request)))->setPrivate();
     }
 
-    /** One canvasser's route today (or ?date=). 404 outside the viewer's area; every view is audit-logged. */
+    /** One canvasser's route and footprints today (or ?date=). 404 outside the viewer's area; opening it is audit-logged. */
     public function trail(Request $request, User $member, LiveOperations $live, AuditLogger $audit): JsonResponse
     {
         abort_unless(User::query()->canvassersVisibleTo($request->user())->whereKey($member->id)->exists(), 404);
@@ -52,6 +52,10 @@ class LiveMapController extends Controller
         $day = isset($data['date']) ? CarbonImmutable::parse($data['date'], config('membership.timezone')) : null;
 
         $trail = $live->trail($member, $day);
+        // The map redraws an open route as it grows; only opening it is logged.
+        if ($request->boolean('refresh')) {
+            return response()->json($trail)->setPrivate();
+        }
         $audit->record($request, AuditLogger::TRAIL_VIEWED, $member, [
             'date' => ($day ?? CarbonImmutable::now(config('membership.timezone')))->format('Y-m-d'),
             'points' => $trail['features'][0]['properties']['points'] ?? 0,

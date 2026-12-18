@@ -30,8 +30,14 @@ class LiveOperations
     /** Faster than this (metres per second, about 160 km/h) between fixes is an impossible jump. */
     public const JUMP_SPEED_MS = 45;
 
-    /** Vertices kept per trail, enough to read a day's route on a map. */
+    /** Footprints kept per trail, enough to read a day's route on a map. */
     private const TRAIL_POINTS = 500;
+
+    /** A footprint is only added once someone has moved at least this far (metres) from the last one. */
+    private const TRAIL_MIN_STEP_M = 25;
+
+    /** Fixes less accurate than this (metres) are left off the route. */
+    private const TRAIL_MAX_ACCURACY_M = 75;
 
     /**
      * @return array{canvassers: list<array<string, mixed>>, activities: list<array<string, mixed>>, totals: array<string, int>, generated_at: string}
@@ -59,33 +65,66 @@ class LiveOperations
     }
 
     /**
-     * One canvasser's route for one day, as a simplified line plus their activities.
+     * One person's route for one day, cleaned up for the map: a line plus a footprint at each place they
+     * moved to. GPS wobble while standing still (under the fix's accuracy, at least 25 m), weak fixes and
+     * impossible jumps are left out, so the route reads as the way they walked. Footprints carry the time
+     * (Nigeria) and their age along the day (0 = first, 1 = latest); the first is marked as the start.
      *
      * @return array{type: string, features: list<array<string, mixed>>}
      */
-    public function trail(User $canvasser, ?CarbonImmutable $day = null): array
+    public function trail(User $person, ?CarbonImmutable $day = null): array
     {
-        $from = ($day ?? CarbonImmutable::now(config('membership.timezone')))->startOfDay()->utc();
-        $to = $from->addDay();
+        $tz = config('membership.timezone');
+        $from = ($day ?? CarbonImmutable::now($tz))->startOfDay()->utc();
 
-        $row = DB::selectOne(<<<'SQL'
-            WITH pts AS (
-                SELECT location, recorded_at, row_number() OVER (ORDER BY recorded_at, id) AS n, count(*) OVER () AS total
-                FROM location_points
-                WHERE user_id = ? AND recorded_at >= ? AND recorded_at < ?
-            )
-            SELECT ST_AsGeoJSON(ST_MakeLine(location ORDER BY recorded_at), 6) AS line,
-                   min(recorded_at) AS started_at, max(recorded_at) AS ended_at, max(total) AS total
-            FROM pts
-            WHERE total <= ? OR n % greatest(1, (total / ?)::int) = 0 OR n = total
-            SQL, [$canvasser->id, $from, $to, self::TRAIL_POINTS, self::TRAIL_POINTS]);
+        $rows = DB::select(<<<'SQL'
+            SELECT ST_X(location) AS lng, ST_Y(location) AS lat, accuracy, recorded_at
+            FROM location_points
+            WHERE user_id = ? AND recorded_at >= ? AND recorded_at < ?
+            ORDER BY recorded_at, id
+            SQL, [$person->id, $from, $from->addDay()]);
+
+        $kept = [];
+        foreach ($rows as $row) {
+            if ($row->accuracy !== null && $row->accuracy > self::TRAIL_MAX_ACCURACY_M) {
+                continue;
+            }
+            $point = ['lng' => (float) $row->lng, 'lat' => (float) $row->lat, 'at' => CarbonImmutable::parse($row->recorded_at, 'UTC'), 'acc' => (float) ($row->accuracy ?? 0)];
+            $last = $kept === [] ? null : $kept[array_key_last($kept)];
+            if ($last !== null) {
+                $metres = self::metresBetween($last, $point);
+                $seconds = max(1, $point['at']->getTimestamp() - $last['at']->getTimestamp());
+                if ($metres < max(self::TRAIL_MIN_STEP_M, min($point['acc'], self::TRAIL_MAX_ACCURACY_M)) || $metres / $seconds > self::JUMP_SPEED_MS) {
+                    continue;
+                }
+            }
+            $kept[] = $point;
+        }
+
+        // Thin a long day to a readable number of footprints, keeping the first and the latest.
+        if (count($kept) > self::TRAIL_POINTS) {
+            $every = (int) ceil(count($kept) / self::TRAIL_POINTS);
+            $kept = array_values(array_filter($kept, fn ($p, $i) => $i % $every === 0 || $i === count($kept) - 1, ARRAY_FILTER_USE_BOTH));
+        }
 
         $features = [];
-        if ($row && $row->line && (int) $row->total >= 2) {
+        if (count($kept) >= 2) {
             $features[] = [
                 'type' => 'Feature',
-                'geometry' => json_decode($row->line, true),
-                'properties' => ['kind' => 'trail', 'points' => (int) $row->total],
+                'geometry' => ['type' => 'LineString', 'coordinates' => array_map(fn ($p) => [round($p['lng'], 6), round($p['lat'], 6)], $kept)],
+                'properties' => ['kind' => 'trail', 'points' => count($rows)],
+            ];
+        }
+        $lastIndex = max(1, count($kept) - 1);
+        foreach ($kept as $i => $p) {
+            $features[] = [
+                'type' => 'Feature',
+                'geometry' => ['type' => 'Point', 'coordinates' => [round($p['lng'], 6), round($p['lat'], 6)]],
+                'properties' => [
+                    'kind' => $i === 0 && count($kept) > 1 ? 'start' : 'step',
+                    'time' => $p['at']->setTimezone($tz)->format('g:ia'),
+                    'age' => round($i / $lastIndex, 3),
+                ],
             ];
         }
 
@@ -93,39 +132,16 @@ class LiveOperations
     }
 
     /**
-     * The places one person reported from on one day, oldest first, as footprints for the map: each carries
-     * the time (Nigeria) and its age along the day's route (0 = first, 1 = latest).
-     *
-     * @return list<array{type: string, geometry: array{type: string, coordinates: array{float, float}}, properties: array{kind: string, time: string, age: float}}>
+     * @param  array{lng: float, lat: float}  $a
+     * @param  array{lng: float, lat: float}  $b
      */
-    public function footprints(User $person, ?CarbonImmutable $day = null): array
+    private static function metresBetween(array $a, array $b): float
     {
-        $tz = config('membership.timezone');
-        $from = ($day ?? CarbonImmutable::now($tz))->startOfDay()->utc();
+        $rad = M_PI / 180;
+        $h = sin(($b['lat'] - $a['lat']) * $rad / 2) ** 2
+            + cos($a['lat'] * $rad) * cos($b['lat'] * $rad) * sin(($b['lng'] - $a['lng']) * $rad / 2) ** 2;
 
-        $rows = DB::select(<<<'SQL'
-            WITH pts AS (
-                SELECT location, recorded_at, row_number() OVER (ORDER BY recorded_at, id) AS n, count(*) OVER () AS total
-                FROM location_points
-                WHERE user_id = ? AND recorded_at >= ? AND recorded_at < ?
-            )
-            SELECT ST_X(location::geometry) AS lng, ST_Y(location::geometry) AS lat, recorded_at
-            FROM pts
-            WHERE total <= ? OR n % greatest(1, (total / ?)::int) = 0 OR n = 1 OR n = total
-            ORDER BY recorded_at
-            SQL, [$person->id, $from, $from->addDay(), self::TRAIL_POINTS, self::TRAIL_POINTS]);
-
-        $last = max(1, count($rows) - 1);
-
-        return array_map(fn ($row, int $i) => [
-            'type' => 'Feature',
-            'geometry' => ['type' => 'Point', 'coordinates' => [round((float) $row->lng, 6), round((float) $row->lat, 6)]],
-            'properties' => [
-                'kind' => $i === 0 && count($rows) > 1 ? 'start' : 'step',
-                'time' => CarbonImmutable::parse($row->recorded_at, 'UTC')->setTimezone($tz)->format('g:ia'),
-                'age' => round($i / $last, 3),
-            ],
-        ], $rows, array_keys($rows));
+        return 2 * 6371000 * asin(min(1, sqrt($h)));
     }
 
     /** The state outline, simplified, for the map's frame. */

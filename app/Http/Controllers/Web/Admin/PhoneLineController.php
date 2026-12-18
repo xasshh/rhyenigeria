@@ -34,6 +34,7 @@ class PhoneLineController extends Controller
         VoiceCall::query()->where('operator_phone', VoiceCall::BROWSER)->where('direction', VoiceCall::OUTBOUND)
             ->whereNull('session_id')->where('status', 'ringing')->where('created_at', '<', now()->subMinutes(2))
             ->update(['status' => 'failed', 'ended_at' => now()]);
+        VoiceCall::closeStale();
 
         $tz = config('membership.timezone');
         $calls = $this->visible($request)->with('contact:id,name,role,lga_id,ward_id', 'contact.lga:id,name', 'contact.ward:id,name', 'operator:id,name')

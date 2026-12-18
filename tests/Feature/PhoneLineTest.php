@@ -70,6 +70,26 @@ class PhoneLineTest extends TestCase
         $this->actingAs($admin)->getJson('/admin/command/calls')->assertJsonPath('waiting', 0);
     }
 
+    public function test_calls_the_line_never_closed_stop_showing_as_live(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $out = VoiceCall::factory()->create(['direction' => VoiceCall::OUTBOUND, 'status' => 'ringing', 'operator_phone' => '+2348024518586']);
+        $in = VoiceCall::factory()->create(['status' => 'ringing']);
+        $talking = VoiceCall::factory()->create(['status' => 'connected']);
+        VoiceCall::query()->whereKey([$out->id, $in->id])->update(['created_at' => now()->subMinutes(11)]);
+        $talking->forceFill(['created_at' => now()->subHours(5)])->save();
+        $ringingNow = VoiceCall::factory()->create(['status' => 'ringing']);
+
+        $calls = collect($this->actingAs($admin)->getJson('/admin/command/calls')->assertOk()->json('calls'))->keyBy('id');
+
+        $this->assertSame('failed', $calls[$out->id]['status']);
+        $this->assertSame('missed', $calls[$in->id]['status']);
+        $this->assertTrue($calls[$in->id]['needs_call_back']);
+        $this->assertSame('completed', $calls[$talking->id]['status']);
+        $this->assertTrue($calls[$ringingNow->id]['live']);
+        $this->assertSame(1, $calls->where('live', true)->count());
+    }
+
     public function test_calls_into_the_line_ring_the_forwarding_phones_when_set(): void
     {
         config(['services.africastalking.forward_to' => '08030000009, +2348030000008']);

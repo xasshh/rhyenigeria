@@ -169,7 +169,6 @@ class PersonReportController extends Controller
             : CarbonImmutable::now($tz);
 
         $trail = $live->trail($person, $day);
-        array_push($trail['features'], ...$live->footprints($person, $day));
         $from = $day->startOfDay()->utc();
         $acts = FieldActivity::query()->withCoordinates()->where('user_id', $person->id)
             ->where('recorded_at', '>=', $from)->where('recorded_at', '<', $from->addDay())->get();

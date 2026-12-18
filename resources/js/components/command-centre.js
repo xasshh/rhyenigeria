@@ -923,8 +923,22 @@ export const callSummary = ({ url, callCentre, directUrl, csrf }) => ({
         }
     },
 
+    dismissed: (() => {
+        try { return JSON.parse(localStorage.getItem('cc-dismissed-calls') || '[]'); } catch { return []; }
+    })(),
+
     get live() {
-        return this.calls.filter((c) => c.live);
+        return this.calls.filter((c) => c.live && !this.dismissed.includes(c.id));
+    },
+
+    /** Hide a call's alert on this computer (the call itself is untouched). */
+    dismiss(id) {
+        this.dismissed = [...this.dismissed, id].slice(-200);
+        try { localStorage.setItem('cc-dismissed-calls', JSON.stringify(this.dismissed)); } catch { /* storage blocked */ }
+    },
+
+    dismissAll() {
+        this.live.forEach((c) => this.dismiss(c.id));
     },
 
     get moodTotal() {

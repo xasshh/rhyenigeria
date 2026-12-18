@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 /** One call on the campaign phone line. See the create_voice_calls_table migration. */
 #[Fillable(['session_id', 'direction', 'channel', 'status', 'note', 'contact_phone', 'contact_user_id', 'operator_id', 'operator_phone'])]
@@ -56,6 +57,18 @@ class VoiceCall extends Model
     public function operator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'operator_id');
+    }
+
+    /**
+     * Close calls the line never reported the end of, so they stop showing as live: ringing for over
+     * 10 minutes (missed if they rang us, failed if we rang out) or "on the line" for over 4 hours.
+     */
+    public static function closeStale(): void
+    {
+        static::query()->where('status', 'ringing')->where('created_at', '<', now()->subMinutes(10))
+            ->update(['status' => DB::raw("CASE WHEN direction = 'inbound' THEN 'missed' ELSE 'failed' END"), 'ended_at' => now()]);
+        static::query()->where('status', 'connected')->where('created_at', '<', now()->subHours(4))
+            ->update(['status' => 'completed', 'ended_at' => now()]);
     }
 
     /** Still going: ringing or talking. */

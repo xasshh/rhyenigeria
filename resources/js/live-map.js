@@ -60,7 +60,18 @@ Alpine.data('liveMap', (config) => ({
             m.addLayer({ id: 'outline-line', type: 'line', source: 'outline', paint: { 'line-color': '#2e7d3f', 'line-width': 2, 'line-dasharray': [2, 1] } });
         }
         m.addSource('trail', { type: 'geojson', data: empty });
-        m.addLayer({ id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0f2a1c', 'line-width': 4, 'line-opacity': 0.75 } });
+        m.addLayer({ id: 'trail', type: 'line', source: 'trail', filter: ['==', ['get', 'kind'], 'trail'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2e7d3f', 'line-width': 3.5, 'line-opacity': 0.7, 'line-dasharray': [2, 1.2] } });
+        // Footprints: one per place they moved to, faint early in the day and strong at the latest; the start in green.
+        m.addLayer({
+            id: 'trail-steps', type: 'circle', source: 'trail', filter: ['==', ['get', 'kind'], 'step'],
+            paint: {
+                'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 5.5],
+                'circle-color': '#0f2a1c',
+                'circle-opacity': ['interpolate', ['linear'], ['get', 'age'], 0, 0.3, 1, 0.95],
+                'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff',
+            },
+        });
+        m.addLayer({ id: 'trail-start', type: 'circle', source: 'trail', filter: ['==', ['get', 'kind'], 'start'], paint: { 'circle-radius': 7, 'circle-color': '#16a34a', 'circle-stroke-width': 2.5, 'circle-stroke-color': '#fff' } });
         m.addSource('activities', { type: 'geojson', data: empty });
         m.addLayer({
             id: 'activities', type: 'circle', source: 'activities',
@@ -86,7 +97,13 @@ Alpine.data('liveMap', (config) => ({
 
         m.on('click', 'people', (e) => this.select(Number(e.features[0].properties.id)));
         m.on('click', 'activities', (e) => this.popupActivity(e.features[0], e.lngLat));
-        ['people', 'activities'].forEach((id) => {
+        ['trail-steps', 'trail-start'].forEach((id) => m.on('click', id, (e) => {
+            if (m.queryRenderedFeatures(e.point, { layers: ['people', 'activities'] }).length) return;
+            const p = e.features[0].properties;
+            new maplibregl.Popup({ offset: 8, maxWidth: '200px' }).setLngLat(e.features[0].geometry.coordinates)
+                .setHTML(`<p class="font-semibold">${p.kind === 'start' ? 'Started here' : 'Passed here'}</p><p class="text-xs text-neutral-500">${String(p.time).replace(/[<>&]/g, '')}</p>`).addTo(m);
+        }));
+        ['people', 'activities', 'trail-steps', 'trail-start'].forEach((id) => {
             m.on('mouseenter', id, () => (m.getCanvas().style.cursor = 'pointer'));
             m.on('mouseleave', id, () => (m.getCanvas().style.cursor = ''));
         });
@@ -100,6 +117,7 @@ Alpine.data('liveMap', (config) => ({
             this.error = '';
             this.updatedAt = new Date();
             this.draw();
+            if (this.selected) this.loadTrail(this.selected, true);
         } catch {
             this.error = 'Could not refresh the map. Retrying…';
         } finally {
@@ -134,8 +152,15 @@ Alpine.data('liveMap', (config) => ({
         if (window.innerWidth < 1024) this.$refs.map.scrollIntoView({ behavior: 'smooth', block: 'center' });
         const person = this.data.canvassers.find((c) => c.id === id);
         if (person?.position) this.map.flyTo({ center: [person.position.longitude, person.position.latitude], zoom: Math.max(this.map.getZoom(), 14) });
+        await this.loadTrail(id);
+    },
+
+    /** Today's route and footprints for the selected person; refreshed with the map so it grows as they move. */
+    async loadTrail(id, refresh = false) {
         try {
-            const res = await fetch(config.trail.replace('__ID__', id), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            const url = config.trail.replace('__ID__', id) + (refresh ? '?refresh=1' : '');
+            const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            if (!res.ok) return;
             const trail = await res.json();
             if (this.selected === id) this.map.getSource('trail')?.setData(trail);
         } catch { /* the route is optional */ }

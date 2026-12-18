@@ -16,9 +16,9 @@ class TeamTrackingAndReportTest extends TestCase
     use RefreshDatabase;
 
     /** @return array<string, mixed> */
-    private function gpsPoint(float $lat = 6.6005, float $lng = 3.3401): array
+    private function gpsPoint(float $lat = 6.6005, float $lng = 3.3401, ?string $at = null): array
     {
-        return ['uuid' => (string) Str::uuid(), 'latitude' => $lat, 'longitude' => $lng, 'accuracy' => 12, 'recorded_at' => now()->toIso8601String()];
+        return ['uuid' => (string) Str::uuid(), 'latitude' => $lat, 'longitude' => $lng, 'accuracy' => 12, 'recorded_at' => $at ?? now()->toIso8601String()];
     }
 
     public function test_signing_in_records_when(): void
@@ -76,7 +76,12 @@ class TeamTrackingAndReportTest extends TestCase
         MemberProfile::factory()->for($agent)->create(['canvasser_status' => 'approved', 'canvasser_roles' => ['polling_unit_agent']]);
         $this->actingAs($agent)->post('/membership/field/consent', ['accepted' => 1]);
         $this->actingAs($agent)->postJson('/membership/field/shift')->assertCreated();
-        $this->actingAs($agent)->postJson('/membership/field/locations', ['points' => [$this->gpsPoint(6.6, 3.34), $this->gpsPoint(6.6005, 3.3402)]])->assertOk();
+        $agent->activeShift()->update(['started_at' => now()->subMinutes(10)]);
+        $this->actingAs($agent)->postJson('/membership/field/locations', ['points' => [
+            $this->gpsPoint(6.6, 3.34, now()->subMinutes(3)->toIso8601String()),
+            $this->gpsPoint(6.60003, 3.34002, now()->subMinutes(2)->toIso8601String()), // GPS wobble, about 4 m: no footprint
+            $this->gpsPoint(6.6005, 3.3402, now()->subMinute()->toIso8601String()),
+        ]])->assertOk();
         $signedUp = User::factory()->member($geo['wardA'])->create(['name' => 'New Member']);
         MemberProfile::factory()->for($signedUp)->create(['registered_by_user_id' => $agent->id]);
 
@@ -93,7 +98,7 @@ class TeamTrackingAndReportTest extends TestCase
         $day = $report->json('days.0.day');
         $trail = $this->actingAs($admin)->getJson("/admin/command/people/{$agent->id}/trail?day={$day}")->assertOk()
             ->assertJsonPath('features.0.properties.kind', 'trail');
-        // Footprints: the first fix marks the start, the last is the latest step, oldest first.
+        // Footprints: the first fix marks the start, the last is the latest step, oldest first; the wobble is left out.
         $steps = collect($trail->json('features'))->whereIn('properties.kind', ['start', 'step'])->values();
         $this->assertSame(['start', 'step'], $steps->pluck('properties.kind')->all());
         $this->assertSame([3.34, 6.6], $steps[0]['geometry']['coordinates']);

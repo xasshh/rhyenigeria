@@ -286,19 +286,28 @@
             <section id="call-summary" class="cc-panel mt-3 p-5" aria-label="Call centre summary" x-data="callSummary(@js(['url' => $config['calls'], 'callCentre' => $config['callCentre'], 'directUrl' => $config['directUrl'], 'csrf' => $config['csrf'], 'lineEnabled' => $config['lineEnabled']]))">
                 {{-- Someone is ringing the line right now --}}
                 <template x-teleport="#cc-root">
-                    <a :href="callCentre" x-show="live.length" x-cloak x-transition class="fixed inset-x-3 top-3 z-50 mx-auto block max-w-xl rounded-xl border border-[var(--red)] bg-[#1a0507]/95 p-4 shadow-[0_0_40px_rgba(255,77,94,.45)] backdrop-blur" role="alert">
-                        <template x-for="c in live" :key="c.id">
-                            <div class="flex items-center gap-3">
-                                <span class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--red)] text-lg text-white"><span class="absolute inset-0 animate-ping rounded-full bg-[var(--red)]/60"></span>☎</span>
-                                <div class="min-w-0 flex-1">
-                                    <p class="cc-mono text-[11px] font-bold tracking-[0.2em] text-[var(--red)] uppercase" x-text="c.status === 'connected' ? 'On the line now' : (c.direction === 'inbound' ? 'Incoming call' : 'Calling out')"></p>
-                                    <p class="truncate font-semibold text-white" x-text="c.name || 'Unknown caller'"></p>
-                                    <p class="cc-mono truncate text-xs text-[var(--text)]" x-text="c.phone_display + (c.area ? ' · ' + c.area : '')"></p>
-                                </div>
-                                <span class="cc-mono shrink-0 text-xs font-bold text-white">Open call centre →</span>
-                            </div>
-                        </template>
-                    </a>
+                    <div x-show="live.length" x-cloak x-transition class="fixed inset-x-3 top-3 z-50 mx-auto max-w-xl rounded-xl border border-[var(--red)] bg-[#1a0507]/95 p-3 shadow-[0_0_40px_rgba(255,77,94,.45)] backdrop-blur" role="alert">
+                        <div class="mb-1 flex items-center justify-between gap-3 px-1">
+                            <p class="cc-mono text-[11px] font-bold tracking-[0.2em] text-[var(--red)] uppercase" x-text="live.length === 1 ? '1 call on the line' : live.length + ' calls on the line'"></p>
+                            <button type="button" x-show="live.length > 1" @click="dismissAll()" class="cc-mono rounded-md px-2 py-1 text-[11px] font-bold text-[var(--text)] hover:bg-white/10 hover:text-white">Close all ✕</button>
+                        </div>
+                        <ul class="divide-y divide-white/10">
+                            <template x-for="c in live" :key="c.id">
+                                <li class="flex items-center gap-3 py-2">
+                                    <a :href="callCentre" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 hover:bg-white/5">
+                                        <span class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--red)] text-lg text-white"><span class="absolute inset-0 animate-ping rounded-full bg-[var(--red)]/60"></span>☎</span>
+                                        <span class="min-w-0 flex-1">
+                                            <span class="cc-mono block text-[11px] font-bold tracking-[0.2em] text-[var(--red)] uppercase" x-text="c.status === 'connected' ? 'On the line now' : (c.direction === 'inbound' ? 'Incoming call' : 'Calling out')"></span>
+                                            <span class="block truncate font-semibold text-white" x-text="c.name || 'Unknown caller'"></span>
+                                            <span class="cc-mono block truncate text-xs text-[var(--text)]" x-text="c.phone_display + (c.area ? ' · ' + c.area : '')"></span>
+                                        </span>
+                                        <span class="cc-mono hidden shrink-0 text-xs font-bold text-white sm:inline">Open →</span>
+                                    </a>
+                                    <button type="button" @click="dismiss(c.id)" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg text-[var(--text)] hover:bg-white/10 hover:text-white" aria-label="Close this alert">✕</button>
+                                </li>
+                            </template>
+                        </ul>
+                    </div>
                 </template>
 
                 <div class="flex flex-wrap items-center justify-between gap-3">
