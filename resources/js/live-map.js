@@ -28,7 +28,9 @@ Alpine.data('liveMap', (config) => ({
     loading: true,
     error: '',
     selected: null,
-    trailFor: null,
+    trails: {},
+    tick: 0,
+    showPaths: localStorage.getItem('live-paths') !== 'off',
     filter: 'on_shift',
     updatedAt: null,
 
@@ -60,18 +62,18 @@ Alpine.data('liveMap', (config) => ({
             m.addLayer({ id: 'outline-line', type: 'line', source: 'outline', paint: { 'line-color': '#2e7d3f', 'line-width': 2, 'line-dasharray': [2, 1] } });
         }
         m.addSource('trail', { type: 'geojson', data: empty });
-        m.addLayer({ id: 'trail', type: 'line', source: 'trail', filter: ['==', ['get', 'kind'], 'trail'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2e7d3f', 'line-width': 3.5, 'line-opacity': 0.7, 'line-dasharray': [2, 1.2] } });
+        m.addLayer({ id: 'trail', type: 'line', source: 'trail', filter: ['==', ['get', 'kind'], 'trail'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#2e7d3f', 'line-width': 3.5, 'line-opacity': ['case', ['get', 'dim'], 0.2, 0.75], 'line-dasharray': [2, 1.2] } });
         // Footprints: one per place they moved to, faint early in the day and strong at the latest; the start in green.
         m.addLayer({
             id: 'trail-steps', type: 'circle', source: 'trail', filter: ['==', ['get', 'kind'], 'step'],
             paint: {
                 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 5.5],
                 'circle-color': '#0f2a1c',
-                'circle-opacity': ['interpolate', ['linear'], ['get', 'age'], 0, 0.3, 1, 0.95],
-                'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff',
+                'circle-opacity': ['*', ['case', ['get', 'dim'], 0.3, 1], ['interpolate', ['linear'], ['get', 'age'], 0, 0.3, 1, 0.95]],
+                'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff', 'circle-stroke-opacity': ['case', ['get', 'dim'], 0.3, 1],
             },
         });
-        m.addLayer({ id: 'trail-start', type: 'circle', source: 'trail', filter: ['==', ['get', 'kind'], 'start'], paint: { 'circle-radius': 7, 'circle-color': '#16a34a', 'circle-stroke-width': 2.5, 'circle-stroke-color': '#fff' } });
+        m.addLayer({ id: 'trail-start', type: 'circle', source: 'trail', filter: ['==', ['get', 'kind'], 'start'], paint: { 'circle-radius': 7, 'circle-color': '#16a34a', 'circle-stroke-width': 2.5, 'circle-stroke-color': '#fff', 'circle-opacity': ['case', ['get', 'dim'], 0.3, 1], 'circle-stroke-opacity': ['case', ['get', 'dim'], 0.3, 1] } });
         m.addSource('activities', { type: 'geojson', data: empty });
         m.addLayer({
             id: 'activities', type: 'circle', source: 'activities',
@@ -117,7 +119,7 @@ Alpine.data('liveMap', (config) => ({
             this.error = '';
             this.updatedAt = new Date();
             this.draw();
-            if (this.selected) this.loadTrail(this.selected, true);
+            this.loadTrails();
         } catch {
             this.error = 'Could not refresh the map. Retrying…';
         } finally {
@@ -145,25 +147,49 @@ Alpine.data('liveMap', (config) => ({
     async select(id) {
         this.selected = this.selected === id ? null : id;
         this.draw();
-        const empty = { type: 'FeatureCollection', features: [] };
-        this.map.getSource('trail')?.setData(empty);
+        this.drawTrails();
         if (!this.selected) return;
         // On phones the list sits under the map: bring the map back into view.
         if (window.innerWidth < 1024) this.$refs.map.scrollIntoView({ behavior: 'smooth', block: 'center' });
         const person = this.data.canvassers.find((c) => c.id === id);
         if (person?.position) this.map.flyTo({ center: [person.position.longitude, person.position.latitude], zoom: Math.max(this.map.getZoom(), 14) });
         await this.loadTrail(id);
+        const coords = (this.trails[id] ?? []).filter((f) => f.geometry.type === 'Point').map((f) => f.geometry.coordinates);
+        if (coords.length > 1) this.map.fitBounds(bbox({ coordinates: coords }), { padding: 60, maxZoom: 16, duration: 1200 });
     },
 
-    /** Today's route and footprints for the selected person; refreshed with the map so it grows as they move. */
-    async loadTrail(id, refresh = false) {
+    /** Today's paths for everyone on shift (up to 25) and whoever is selected; they grow as people move. */
+    async loadTrails() {
+        const everyone = this.tick++ % 3 === 0; // everyone each minute, the selected person every refresh
+        const ids = new Set(this.showPaths && everyone ? this.data.canvassers.filter((c) => c.on_shift && c.position).slice(0, 25).map((c) => c.id) : []);
+        if (this.selected) ids.add(this.selected);
+        await Promise.all([...ids].map((id) => this.loadTrail(id)));
+    },
+
+    /** One person's route and footprints today. Only the first look is logged; later ones are redraws. */
+    async loadTrail(id) {
         try {
-            const url = config.trail.replace('__ID__', id) + (refresh ? '?refresh=1' : '');
+            const url = config.trail.replace('__ID__', id) + (this.trails[id] ? '?refresh=1' : '');
             const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
             if (!res.ok) return;
-            const trail = await res.json();
-            if (this.selected === id) this.map.getSource('trail')?.setData(trail);
+            this.trails[id] = (await res.json()).features;
         } catch { /* the route is optional */ }
+        this.drawTrails();
+    },
+
+    /** Paths on the map: everyone's when the switch is on, else just the selected person's; others fade while one is picked. */
+    drawTrails() {
+        const features = Object.entries(this.trails)
+            .filter(([id]) => this.showPaths || Number(id) === this.selected)
+            .flatMap(([id, list]) => list.map((f) => ({ ...f, properties: { ...f.properties, person: Number(id), dim: this.selected !== null && Number(id) !== this.selected } })));
+        this.map.getSource('trail')?.setData({ type: 'FeatureCollection', features });
+    },
+
+    togglePaths() {
+        this.showPaths = !this.showPaths;
+        localStorage.setItem('live-paths', this.showPaths ? 'on' : 'off');
+        this.drawTrails();
+        if (this.showPaths) { this.tick = 0; this.loadTrails(); }
     },
 
     popupActivity(feature, lngLat) {

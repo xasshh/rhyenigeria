@@ -39,7 +39,9 @@
                     <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full" style="background:#2563eb"></span> Door-to-door</span>
                     <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full" style="background:#c026d3"></span> Check-in</span>
                     <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full" style="background:#ea580c"></span> Report</span>
+                    <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full border-2 border-white" style="background:#16a34a"></span> Started · <span class="h-2 w-2 rounded-full" style="background:#0f2a1c"></span> footprints</span>
                 </div>
+                <button type="button" x-on:click="togglePaths()" class="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold shadow hover:bg-white" :class="showPaths ? 'text-brand' : 'text-neutral-500'" :aria-pressed="showPaths" x-text="showPaths ? '👣 Paths on' : '👣 Paths off'"></button>
             </section>
 
             <aside class="panel flex max-h-[68vh] flex-col overflow-hidden">
