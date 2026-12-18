@@ -116,6 +116,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/', 'show')->name('show');
         Route::post('consent', 'acceptConsent')->name('consent.accept');
         Route::delete('consent', 'withdrawConsent')->name('consent.withdraw');
+        Route::post('tracker-code', 'trackerCode')->middleware('throttle:10,60,field.tracker-code')->name('tracker-code');
         Route::post('shift', 'startShift')->name('shift.start');
         Route::delete('shift', 'endShift')->name('shift.end');
         Route::post('locations', 'locations')->middleware('throttle:locations')->name('locations');
@@ -127,6 +128,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/', 'show')->name('show');
         Route::post('consent', 'acceptConsent')->name('consent.accept');
         Route::delete('consent', 'withdrawConsent')->name('consent.withdraw');
+        Route::post('tracker-code', 'trackerCode')->middleware('throttle:10,60,field.tracker-code')->name('tracker-code');
         Route::post('shift', 'startShift')->name('shift.start');
         Route::delete('shift', 'endShift')->name('shift.end');
         Route::post('locations', 'locations')->middleware('throttle:locations')->name('locations');

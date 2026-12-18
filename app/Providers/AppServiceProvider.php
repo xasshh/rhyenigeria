@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Support\TrackerCode;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -32,6 +33,13 @@ class AppServiceProvider extends ServiceProvider
         // can share one mobile network address.
         RateLimiter::for('locations', fn (Request $request) => Limit::perMinute((int) config('tracking.rate_limit_per_minute'))
             ->by('locations:'.($request->user()?->id ?: $request->ip())));
+
+        // The phone tracking app: per tracker code (many phones share a network address),
+        // with a generous per-address cap against guessing codes.
+        RateLimiter::for('phone-tracker', fn (Request $request) => [
+            Limit::perMinute(60)->by('phone-tracker:'.TrackerCode::hash((string) ($request->input('device_id') ?? $request->input('id') ?? ''))),
+            Limit::perMinute(600)->by('phone-tracker-ip:'.$request->ip()),
+        ]);
 
         RateLimiter::for('login', fn (Request $request) => Limit::perMinute(10)
             ->by('login:'.strtolower((string) $request->input('email')).'|'.$request->ip()));

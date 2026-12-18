@@ -18,7 +18,7 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password', 'phone'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'tracker_code_hash'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -50,6 +50,7 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'pinned_at' => 'datetime',
             'login_located_at' => 'datetime',
+            'tracker_code_created_at' => 'datetime',
             'pin_lat' => 'decimal:6',
             'pin_lng' => 'decimal:6',
         ];

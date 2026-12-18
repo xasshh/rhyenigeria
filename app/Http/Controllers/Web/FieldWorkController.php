@@ -19,6 +19,7 @@ use App\Services\Membership\JoinForm;
 use App\Services\Membership\MemberRegistrar;
 use App\Services\Tracking\LocationIngestor;
 use App\Support\NigerianPhone;
+use App\Support\TrackerCode;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -79,11 +80,22 @@ class FieldWorkController extends Controller
     {
         $user = $request->user();
         $user->shifts()->whereNull('ended_at')->update(['ended_at' => now()]);
+        $user->tracker_code_hash = null; // the phone app stops being accepted too
+        $user->tracker_code_created_at = null;
         $user->tracking_consent_accepted_at = null;
         $user->tracking_consent_version = null;
         $user->save();
 
         return back()->with('status', 'Location sharing is off and your consent has been withdrawn.');
+    }
+
+    /** A new code for the phone tracking app, shown once. Any older code stops working. */
+    public function trackerCode(Request $request): RedirectResponse
+    {
+        $user = $this->canvasser($request);
+        abort_unless($user->hasAcceptedTrackingConsent(), 403, 'Agree to the location notice first.');
+
+        return back()->with('tracker_code', TrackerCode::issue($user));
     }
 
     public function startShift(Request $request): JsonResponse

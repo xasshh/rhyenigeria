@@ -40,7 +40,7 @@
             <p class="mt-2 text-neutral-700">When you do field work, your coordinator can see where you are working so they can plan, support and keep you safe. Here is exactly how it works:</p>
             <ul class="mt-4 space-y-3 text-[15px] text-neutral-700">
                 @foreach ([
-                    ['clock', '<strong>Only during a shift.</strong> Your location is recorded only after you tap <em>Start shift</em>, and stops when you tap <em>End shift</em>, close this page or withdraw. Never at any other time.'],
+                    ['clock', '<strong>Only during a shift.</strong> Your location is recorded only after you tap <em>Start shift</em> (or turn on the phone tracking app, if you choose to set it up), and stops when you tap <em>End shift</em>, close this page, turn the app off or withdraw. Never at any other time.'],
                     ['pin', '<strong>What is recorded:</strong> your phone\'s GPS position about once a minute while you move, its accuracy and the time, plus the visits, check-ins and reports you choose to log.'],
                     ['users', '<strong>Who sees it:</strong> your state coordinator and the national team. Nobody else, and it is never sold or published.'],
                     ['lock', '<strong>How long:</strong> positions are deleted after '.config('tracking.retention_days').' days. The activities you log are kept as campaign records.'],
@@ -103,6 +103,36 @@
                     </div>
                     <p class="mt-4 text-xs text-white/70" x-show="onShift" x-cloak>Keep this page open while you work: your phone stops sharing when the page is closed or the screen locks. Ending the shift stops sharing immediately.</p>
                 </div>
+            </section>
+
+            {{-- Phone tracking app: keeps sharing with the screen off --}}
+            <section class="panel p-5 sm:p-6" id="phone-app">
+                <h2 class="font-display text-lg font-bold">Share location with the phone app</h2>
+                <p class="mt-1 text-sm text-neutral-600">This page stops sharing when the screen locks. The free <strong>Traccar Client</strong> app keeps sharing in the background, and saves your positions when there is no network and sends them later.</p>
+
+                @if (session('tracker_code'))
+                    <div class="mt-4 rounded-xl border border-brand/25 bg-brand/5 p-4">
+                        <p class="text-sm text-neutral-600">Your tracker code (write it down: it is shown only now)</p>
+                        <p class="mt-1 select-all font-mono text-3xl font-bold tracking-[0.2em] text-brand-dark">{{ chunk_split(session('tracker_code'), 5, ' ') }}</p>
+                    </div>
+                    <ol class="mt-4 list-decimal space-y-2 pl-5 text-[15px] text-neutral-700">
+                        <li>Install <strong>Traccar Client</strong>: <a class="font-semibold text-brand underline" href="https://play.google.com/store/apps/details?id=org.traccar.client" target="_blank" rel="noopener">Android (Play Store)</a> or <a class="font-semibold text-brand underline" href="https://apps.apple.com/app/traccar-client/id843156974" target="_blank" rel="noopener">iPhone (App Store)</a>.</li>
+                        <li>In the app's settings, set <strong>Device identifier</strong> to the code above.</li>
+                        <li>Set <strong>Server URL</strong> to <code class="select-all break-all rounded bg-neutral-100 px-1.5 py-0.5 text-sm">{{ route('tracking.phone') }}</code></li>
+                        <li>Set accuracy to <strong>High</strong> and the interval (frequency) to <strong>60</strong> seconds.</li>
+                        <li>Turn tracking <strong>on</strong>. Allow location <strong>"All the time"</strong>, and if the phone asks, let the app ignore battery optimisation.</li>
+                    </ol>
+                    <p class="mt-3 text-sm text-neutral-600">Within a minute or two you will show as on shift here and on the coordinators' map.</p>
+                @elseif ($user->tracker_code_created_at)
+                    <p class="mt-3 text-sm text-neutral-700">✅ A phone was set up on {{ $user->tracker_code_created_at->setTimezone($tz)->format('j M, g:ia') }}.</p>
+                @endif
+
+                <p class="mt-4 rounded-xl bg-neutral-50 p-3 text-sm text-neutral-600">While tracking is on in the app, your location is shared even with the screen off, and a shift starts by itself. To stop, turn tracking off in the app (or tap End shift and turn the app off), or withdraw below.</p>
+
+                <form method="POST" action="{{ route($fp.'tracker-code') }}" class="mt-4" @if ($user->tracker_code_created_at) x-data x-on:submit="if (!confirm('Make a new code? The phone using the old code will stop sharing until you enter the new one.')) $event.preventDefault()" @endif>
+                    @csrf
+                    <button class="btn-secondary">{{ $user->tracker_code_created_at ? 'Make a new code' : 'Set up the phone app' }}</button>
+                </form>
             </section>
 
             {{-- Log an activity --}}

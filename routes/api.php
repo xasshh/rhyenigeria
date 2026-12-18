@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\FormController;
 use App\Http\Controllers\Api\GeographyController;
 use App\Http\Controllers\Api\LocationController;
 use App\Http\Controllers\Api\MapController;
+use App\Http\Controllers\Api\PhoneTrackerController;
 use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\UserController;
@@ -18,6 +19,9 @@ use Illuminate\Support\Facades\Route;
 Route::post('webhooks/voice/{token}', VoiceWebhookController::class)->middleware('throttle:300,1')->name('webhooks.voice');
 // Browser CSP violation reports (report-only phase).
 Route::post('csp-report', CspReportController::class)->middleware('throttle:120,1')->name('csp.report');
+
+// GPS tracking app on a coordinator's or canvasser's phone (Traccar Client, OsmAnd protocol).
+Route::match(['get', 'post'], 'tracking/phone', PhoneTrackerController::class)->middleware('throttle:phone-tracker')->name('tracking.phone');
 
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
