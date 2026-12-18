@@ -91,8 +91,14 @@ class TeamTrackingAndReportTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'command_centre.person_viewed', 'user_id' => $admin->id]);
 
         $day = $report->json('days.0.day');
-        $this->actingAs($admin)->getJson("/admin/command/people/{$agent->id}/trail?day={$day}")->assertOk()
+        $trail = $this->actingAs($admin)->getJson("/admin/command/people/{$agent->id}/trail?day={$day}")->assertOk()
             ->assertJsonPath('features.0.properties.kind', 'trail');
+        // Footprints: the first fix marks the start, the last is the latest step, oldest first.
+        $steps = collect($trail->json('features'))->whereIn('properties.kind', ['start', 'step'])->values();
+        $this->assertSame(['start', 'step'], $steps->pluck('properties.kind')->all());
+        $this->assertSame([3.34, 6.6], $steps[0]['geometry']['coordinates']);
+        $this->assertEquals(1, $steps[1]['properties']['age']);
+        $this->assertNotEmpty($steps[1]['properties']['time']);
 
         // Ordinary members, and people outside the viewer's state, are not reportable.
         $member = User::factory()->member($geo['wardA'])->create();

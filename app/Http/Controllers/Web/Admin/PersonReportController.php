@@ -159,7 +159,7 @@ class PersonReportController extends Controller
         ];
     }
 
-    /** Their route on one day (?day=YYYY-MM-DD, Nigeria time), plus that day's activities, for the map. */
+    /** Their route on one day (?day=YYYY-MM-DD, Nigeria time), footprints at each fix, plus that day's activities, for the map. */
     public function trail(Request $request, User $person, LiveOperations $live): JsonResponse
     {
         $this->authorizeView($request, $person);
@@ -169,6 +169,7 @@ class PersonReportController extends Controller
             : CarbonImmutable::now($tz);
 
         $trail = $live->trail($person, $day);
+        array_push($trail['features'], ...$live->footprints($person, $day));
         $from = $day->startOfDay()->utc();
         $acts = FieldActivity::query()->withCoordinates()->where('user_id', $person->id)
             ->where('recorded_at', '>=', $from)->where('recorded_at', '<', $from->addDay())->get();

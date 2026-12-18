@@ -92,6 +92,42 @@ class LiveOperations
         return ['type' => 'FeatureCollection', 'features' => $features];
     }
 
+    /**
+     * The places one person reported from on one day, oldest first, as footprints for the map: each carries
+     * the time (Nigeria) and its age along the day's route (0 = first, 1 = latest).
+     *
+     * @return list<array{type: string, geometry: array{type: string, coordinates: array{float, float}}, properties: array{kind: string, time: string, age: float}}>
+     */
+    public function footprints(User $person, ?CarbonImmutable $day = null): array
+    {
+        $tz = config('membership.timezone');
+        $from = ($day ?? CarbonImmutable::now($tz))->startOfDay()->utc();
+
+        $rows = DB::select(<<<'SQL'
+            WITH pts AS (
+                SELECT location, recorded_at, row_number() OVER (ORDER BY recorded_at, id) AS n, count(*) OVER () AS total
+                FROM location_points
+                WHERE user_id = ? AND recorded_at >= ? AND recorded_at < ?
+            )
+            SELECT ST_X(location::geometry) AS lng, ST_Y(location::geometry) AS lat, recorded_at
+            FROM pts
+            WHERE total <= ? OR n % greatest(1, (total / ?)::int) = 0 OR n = 1 OR n = total
+            ORDER BY recorded_at
+            SQL, [$person->id, $from, $from->addDay(), self::TRAIL_POINTS, self::TRAIL_POINTS]);
+
+        $last = max(1, count($rows) - 1);
+
+        return array_map(fn ($row, int $i) => [
+            'type' => 'Feature',
+            'geometry' => ['type' => 'Point', 'coordinates' => [round((float) $row->lng, 6), round((float) $row->lat, 6)]],
+            'properties' => [
+                'kind' => $i === 0 && count($rows) > 1 ? 'start' : 'step',
+                'time' => CarbonImmutable::parse($row->recorded_at, 'UTC')->setTimezone($tz)->format('g:ia'),
+                'age' => round($i / $last, 3),
+            ],
+        ], $rows, array_keys($rows));
+    }
+
     /** The state outline, simplified, for the map's frame. */
     public function outline(?int $stateId): ?array
     {

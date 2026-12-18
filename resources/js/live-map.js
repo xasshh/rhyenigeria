@@ -344,6 +344,7 @@ Alpine.data('commandMap', (config) => {
         reportLoading: false,
         reportError: '',
         reportDay: null,
+        pathFor: null,
         incidentCount: 0,
         live: { agents: [], activities: [], totals: {} },
         heatCount: 0,
@@ -471,6 +472,17 @@ Alpine.data('commandMap', (config) => {
             });
             // The route of the person whose report is open.
             map.addLayer({ id: 'person-trail', type: 'line', source: 'person-trail', filter: ['==', ['get', 'kind'], 'trail'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#22d3ee', 'line-width': 4, 'line-opacity': 0.9 } });
+            // Footprints: one dot per GPS fix, fading from old (dim) to latest (bright); the start ringed green.
+            map.addLayer({
+                id: 'person-steps', type: 'circle', source: 'person-trail', filter: ['==', ['get', 'kind'], 'step'],
+                paint: {
+                    'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 15, 4.5],
+                    'circle-color': '#a5f3fc',
+                    'circle-opacity': ['interpolate', ['linear'], ['get', 'age'], 0, 0.35, 1, 1],
+                    'circle-stroke-width': 1, 'circle-stroke-color': '#0e7490',
+                },
+            });
+            map.addLayer({ id: 'person-start', type: 'circle', source: 'person-trail', filter: ['==', ['get', 'kind'], 'start'], paint: { 'circle-radius': 7, 'circle-color': '#2ee59d', 'circle-stroke-width': 2.5, 'circle-stroke-color': '#fff' } });
             map.addLayer({ id: 'person-acts', type: 'circle', source: 'person-trail', filter: ['==', ['get', 'kind'], 'activity'], paint: { 'circle-radius': 6, 'circle-color': '#fb923c', 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
             // Calls in the last 24 hours: red while on the line, amber when someone needs a call back,
             // then how the person felt (green supportive, yellow undecided, red unhappy; lilac with no feedback yet).
@@ -495,11 +507,17 @@ Alpine.data('commandMap', (config) => {
             });
             map.on('click', 'incidents', (e) => window.dispatchEvent(new CustomEvent('cc-incident-open', { detail: { id: e.features[0].properties.id } })));
             map.on('click', 'reports', (e) => this.reportPopup(e.features[0]));
+            ['person-steps', 'person-start'].forEach((id) => map.on('click', id, (e) => {
+                if (map.queryRenderedFeatures(e.point, { layers: ['agents', 'incidents'] }).length) return;
+                const p = e.features[0].properties;
+                new maplibregl.Popup({ offset: 8, maxWidth: '200px', className: 'cc-pop' }).setLngLat(e.features[0].geometry.coordinates)
+                    .setHTML(`<p class="cc-pop-title">${p.kind === 'start' ? 'Started here' : 'Passed here'}</p><p class="cc-pop-sub">${ccEsc(p.time)}</p>`).addTo(map);
+            }));
             map.on('click', 'calls', (e) => {
                 if (map.queryRenderedFeatures(e.point, { layers: ['agents', 'incidents'] }).length) return;
                 this.callPopup(e.features[0]);
             });
-            ['agents', 'team', 'reports', 'incidents', 'calls'].forEach((id) => {
+            ['agents', 'team', 'reports', 'incidents', 'calls', 'person-steps', 'person-start'].forEach((id) => {
                 map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'));
                 map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
             });
@@ -533,6 +551,7 @@ Alpine.data('commandMap', (config) => {
             window.dispatchEvent(new CustomEvent('cc-live', { detail: this.live }));
             map.getSource('agents').setData({ type: 'FeatureCollection', features: this.live.agents.map((a) => point(a.lng, a.lat, { ...a, colour: CC_AGENT[a.status] ?? CC_AGENT.off })) });
             map.getSource('reports').setData({ type: 'FeatureCollection', features: this.live.activities.map((a) => point(a.lng, a.lat, a)) });
+            if (this.pathIsLive()) this.drawPath(this.pathFor.id, this.pathFor.day, false);
         },
 
         async loadCalls() {
@@ -733,15 +752,49 @@ Alpine.data('commandMap', (config) => {
                 <p class="cc-pop-sub">${ccEsc(p.households)} households · ${ccEsc(p.activities)} reports today</p>
                 ${p.role && p.role !== 'null' ? `<p class="cc-pop-sub">${ccEsc(p.role)}</p>` : ''}
                 ${p.phone && p.phone !== 'null' ? `<a class="cc-pop-btn" href="tel:${ccEsc(p.phone)}" data-dial="${ccEsc(p.id)}">☎ Call</a>` : ''}
-                <button type="button" class="cc-pop-btn" data-report>📋 Report</button>`;
+                <button type="button" class="cc-pop-btn" data-report>📋 Report</button>
+                <button type="button" class="cc-pop-btn" data-hide-path>👣 Hide path</button>`;
             const popup = new maplibregl.Popup({ offset: 12, maxWidth: '260px', className: 'cc-pop' }).setLngLat(feature.geometry.coordinates).setHTML(html).addTo(map);
+            // Their footprints today show as soon as their dot is clicked, and keep growing as they move.
+            if (this.pathFor?.id !== Number(p.id)) this.drawPath(Number(p.id), null, false);
             popup.getElement().querySelector('[data-report]')?.addEventListener('click', () => {
                 popup.remove();
                 this.openReport(Number(p.id));
             });
+            popup.getElement().querySelector('[data-hide-path]')?.addEventListener('click', () => {
+                popup.remove();
+                this.clearPath();
+            });
             popup.getElement().querySelector('[data-dial]')?.addEventListener('click', () => {
                 window.dispatchEvent(new CustomEvent('cc-dial', { detail: { payload: { user_id: Number(p.id) } } }));
             });
+        },
+
+        /** Draw one person's route and footprints for a day (null = today); today's path refreshes with the live feed. */
+        async drawPath(id, day = null, fit = true) {
+            this.pathFor = { id, day };
+            try {
+                const res = await fetch(`${config.personTrail.replace('__ID__', id)}${day ? `?day=${day}` : ''}`, { headers: { Accept: 'application/json' } });
+                if (!res.ok || this.pathFor?.id !== id || this.pathFor?.day !== day) return;
+                const trail = await res.json();
+                map.getSource('person-trail')?.setData(trail);
+                const coords = trail.features.flatMap((f) => (f.geometry.type === 'LineString' ? f.geometry.coordinates : [f.geometry.coordinates]));
+                if (fit && coords.length) map.fitBounds(bbox({ coordinates: [coords] }), { padding: 80, maxZoom: 16, duration: 1400 });
+            } catch {
+                /* the map still works without the route */
+            }
+        },
+
+        clearPath() {
+            this.pathFor = null;
+            map.getSource('person-trail')?.setData({ type: 'FeatureCollection', features: [] });
+        },
+
+        /** Is the path on the map today's, so worth refreshing? */
+        pathIsLive() {
+            if (!this.pathFor) return false;
+            const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
+            return this.pathFor.day === null || this.pathFor.day === today;
         },
 
         teamPopup(feature) {
@@ -790,24 +843,15 @@ Alpine.data('commandMap', (config) => {
         /** Draw their route for one day and fit the map to it. */
         async showDay(day) {
             this.reportDay = day;
-            map.getSource('person-trail')?.setData({ type: 'FeatureCollection', features: [] });
+            this.clearPath();
             if (!day || !this.report?.id) return;
-            try {
-                const res = await fetch(`${config.personTrail.replace('__ID__', this.report.id)}?day=${day}`, { headers: { Accept: 'application/json' } });
-                if (!res.ok) return;
-                const trail = await res.json();
-                map.getSource('person-trail')?.setData(trail);
-                const coords = trail.features.flatMap((f) => (f.geometry.type === 'LineString' ? f.geometry.coordinates : [f.geometry.coordinates]));
-                if (coords.length) map.fitBounds(bbox({ coordinates: [coords] }), { padding: 80, maxZoom: 15, duration: 1400 });
-            } catch {
-                /* the report still shows without the route */
-            }
+            await this.drawPath(this.report.id, day);
         },
 
         closeReport() {
             this.report = null;
             this.reportDay = null;
-            map.getSource('person-trail')?.setData({ type: 'FeatureCollection', features: [] });
+            this.clearPath();
         },
 
         callReport() {
