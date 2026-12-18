@@ -89,13 +89,20 @@ class FieldWorkController extends Controller
         return back()->with('status', 'Location sharing is off and your consent has been withdrawn.');
     }
 
-    /** A new code for the phone tracking app, shown once. Any older code stops working. */
-    public function trackerCode(Request $request): RedirectResponse
+    /** A new code for a phone tracking app (shown once), or for the campaign app (returned to it). Any older code stops working. */
+    public function trackerCode(Request $request): RedirectResponse|JsonResponse
     {
         $user = $this->canvasser($request);
         abort_unless($user->hasAcceptedTrackingConsent(), 403, 'Agree to the location notice first.');
 
-        return back()->with('tracker_code', TrackerCode::issue($user));
+        $code = TrackerCode::issue($user);
+
+        // The campaign's phone app asks for its code directly and never shows it.
+        if ($request->wantsJson()) {
+            return response()->json(['code' => $code, 'url' => route('tracking.phone')]);
+        }
+
+        return back()->with('tracker_code', $code);
     }
 
     public function startShift(Request $request): JsonResponse

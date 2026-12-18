@@ -72,6 +72,20 @@ class PhoneTrackerTest extends TestCase
         $this->assertDatabaseCount('location_points', 1);
     }
 
+    public function test_the_campaign_app_gets_its_code_directly(): void
+    {
+        $geo = $this->geography();
+        $coordinator = User::factory()->coordinator($geo['state'])->consented()->create();
+
+        $data = $this->actingAs($coordinator)->postJson('/coordinator/field/tracker-code')->assertOk()->json();
+        $this->assertSame(route('tracking.phone'), $data['url']);
+        auth()->logout();
+
+        $this->postJson('/api/tracking/phone', ['device_id' => $data['code'], 'location' => [
+            ['timestamp' => now()->getTimestampMs(), 'coords' => ['latitude' => 10.5, 'longitude' => 7.4, 'accuracy' => 5], 'battery' => ['level' => 0.8]],
+        ]])->assertOk()->assertJson(['stored' => 1]);
+    }
+
     public function test_a_code_needs_consent_first(): void
     {
         $geo = $this->geography();

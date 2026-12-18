@@ -18,6 +18,7 @@
             'start' => route($fp.'shift.start'),
             'end' => route($fp.'shift.end'),
             'locations' => route($fp.'locations'),
+            'trackerCode' => route($fp.'tracker-code'),
             'activities' => route($fp.'activities.store'),
             'register' => route($fp.'members.store'),
             'wards' => route('geo.wards', '__ID__'),
@@ -91,8 +92,10 @@
                     </div>
                     <p class="mt-2 text-sm text-white/85" x-show="onShift" x-cloak>
                         On shift for <span x-text="shiftLength"></span>.
-                        <span x-show="gps.status === 'ok'">GPS accurate to about <span x-text="gps.accuracy"></span> m.</span>
-                        <span x-show="queue.length">· <span x-text="queue.length"></span> waiting to send</span>
+                        <span x-show="!native && gps.status === 'ok'">GPS accurate to about <span x-text="gps.accuracy"></span> m.</span>
+                        <span x-show="!native && queue.length">· <span x-text="queue.length"></span> waiting to send</span>
+                        <span x-show="native && app.running">Last sent <span x-text="appLastSent"></span>.</span>
+                        <span x-show="native && app.queued > 0">· <span x-text="app.queued"></span> saved on the phone, waiting for network</span>
                     </p>
                     <p class="mt-2 text-sm text-white/85" x-show="!onShift">Tap Start shift when you begin field work. Your coordinator sees where you work only while a shift is running.</p>
                     <p class="mt-2 text-sm font-semibold text-accent" x-show="gps.message" x-text="gps.message"></p>
@@ -101,12 +104,17 @@
                         <button type="button" class="btn min-h-[52px] w-full rounded-xl bg-accent text-forest hover:bg-[#d9a404] sm:w-auto sm:px-8" x-show="!onShift" x-on:click="start" :disabled="busy">Start shift</button>
                         <button type="button" class="btn min-h-[52px] w-full rounded-xl border border-white/50 text-white hover:bg-white/10 sm:w-auto sm:px-8" x-show="onShift" x-cloak x-on:click="end" :disabled="busy">End shift</button>
                     </div>
-                    <p class="mt-4 text-xs text-white/70" x-show="onShift" x-cloak>Keep this page open while you work: your phone stops sharing when the page is closed or the screen locks. Ending the shift stops sharing immediately.</p>
+                    <div class="mt-4 text-xs text-white/80" x-show="native && onShift" x-cloak>
+                        <p>The app keeps sharing with the screen off or while you use other apps; you will see an "On shift" notification. Tap End shift when you finish.</p>
+                        <p class="mt-1 font-semibold text-accent" x-show="app.lastError" x-text="app.lastError"></p>
+                        <button type="button" class="mt-2 underline" x-on:click="batterySettings">If sharing stops when the phone sleeps: set this app's battery use to "Unrestricted"</button>
+                    </div>
+                    <p class="mt-4 text-xs text-white/70" x-show="onShift && !native" x-cloak>Keep this page open while you work: your phone stops sharing when the page is closed or the screen locks. Ending the shift stops sharing immediately.</p>
                 </div>
             </section>
 
             {{-- Phone tracking app: keeps sharing with the screen off --}}
-            <section class="panel p-5 sm:p-6" id="phone-app">
+            <section class="panel p-5 sm:p-6" id="phone-app" x-show="!native">
                 <h2 class="font-display text-lg font-bold">Share location with the phone app</h2>
                 <p class="mt-1 text-sm text-neutral-600">This page stops sharing when the screen locks. The free <strong>Traccar Client</strong> app keeps sharing in the background, and saves your positions when there is no network and sends them later.</p>
 

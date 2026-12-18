@@ -20,6 +20,13 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
         return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
     }));
 
+/** Inside the campaign's own phone app, tracking runs natively and keeps going with the screen off. */
+const nativeTracker = () => {
+    const cap = window.Capacitor;
+    if (!cap?.isNativePlatform?.()) return null;
+    return cap.Plugins?.FieldTracker ?? cap.registerPlugin?.('FieldTracker') ?? null;
+};
+
 const metres = (a, b) => {
     const R = 6371000, rad = (d) => (d * Math.PI) / 180;
     const dLat = rad(b.latitude - a.latitude), dLng = rad(b.longitude - a.longitude);
@@ -54,8 +61,12 @@ export default (config) => ({
     failed: [],
     sending: false,
     signedOut: false,
+    // The phone app's own tracker (null in a normal browser).
+    native: false,
+    app: { running: false, queued: 0, lastSent: 0, lastError: null },
 
     init() {
+        this.native = nativeTracker() !== null;
         try { this.queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch { this.queue = []; }
         try {
             const saved = JSON.parse(localStorage.getItem(OUTBOX_KEY(config.userId)) || '{}');
@@ -66,14 +77,20 @@ export default (config) => ({
         setInterval(() => this.sendOutbox(), FLUSH_MS);
         this.sendOutbox();
         this.cacheWards();
-        if (this.onShift) this.startTracking();
+        if (this.native) {
+            this.syncApp();
+            setInterval(() => document.hidden || this.refreshApp(), 15_000);
+        } else if (this.onShift) {
+            this.startTracking();
+        }
         document.addEventListener('visibilitychange', () => {
+            if (this.native) { if (document.visibilityState === 'visible') this.syncApp(); return; }
             if (document.visibilityState === 'visible' && this.onShift) { this.keepAwake(); this.flush(); }
         });
         window.addEventListener('online', () => this.flush());
         // Leaving the page stops the GPS; say so rather than let it look like it is still running.
         window.addEventListener('beforeunload', (e) => {
-            if (this.onShift) { this.flush(true); e.preventDefault(); e.returnValue = ''; }
+            if (this.onShift && !this.native) { this.flush(true); e.preventDefault(); e.returnValue = ''; }
         });
     },
 
@@ -98,6 +115,7 @@ export default (config) => ({
 
     async start() {
         if (this.busy) return;
+        if (this.native) return this.startApp();
         if (!('geolocation' in navigator)) { this.gps = { ...this.gps, status: 'error', message: 'This phone or browser cannot share its location.' }; return; }
         this.busy = true;
         try {
@@ -119,9 +137,57 @@ export default (config) => ({
             this.onShift = false;
             this.startedAt = null;
             this.stopTracking();
+            if (this.native) await nativeTracker().stop().catch(() => {});
+            this.app.running = false;
             this.gps = { status: 'idle', accuracy: null, at: null, message: 'Shift ended. Location sharing is off.' };
         } catch { this.gps.message = 'No connection. Your shift will end when you are back online.'; }
         finally { this.busy = false; }
+    },
+
+    /** App: start the shift, get a tracker code for this phone and hand it to the native tracker. */
+    async startApp() {
+        this.busy = true;
+        this.gps.message = '';
+        try {
+            const { ok, data } = await this.send(config.urls.start, 'POST');
+            if (!ok) { this.gps.message = data.message || 'Could not start the shift. Try again.'; return; }
+            this.onShift = true;
+            this.startedAt = data.shift.started_at;
+            await this.linkApp();
+        } catch { this.gps.message = 'No connection. Check your data and try again.'; }
+        finally { this.busy = false; }
+    },
+
+    async linkApp() {
+        const { ok, data } = await this.send(config.urls.trackerCode, 'POST');
+        if (!ok || !data.code) { this.gps.message = data.message || 'Could not set up tracking on this phone. Try again.'; return; }
+        try {
+            this.app = { ...this.app, ...(await nativeTracker().start({ url: data.url, code: data.code, interval: 60 })) };
+            this.gps = { ...this.gps, status: 'ok', message: '' };
+        } catch (e) {
+            this.gps = { ...this.gps, status: 'error', message: e?.code === 'DENIED'
+                ? 'Location is blocked. Open the phone Settings, find this app, allow Location, then tap Start shift again.'
+                : 'Could not start location sharing on this phone.' };
+        }
+    },
+
+    /** App opened or brought back: make the native tracker match the shift on the server. */
+    async syncApp() {
+        await this.refreshApp();
+        if (this.onShift && !this.app.running && !this.busy) await this.linkApp();
+        else if (!this.onShift && this.app.running) { await nativeTracker().stop().catch(() => {}); this.app.running = false; }
+    },
+
+    async refreshApp() {
+        try { this.app = { ...this.app, ...(await nativeTracker().status()) }; } catch { /* plugin unavailable */ }
+    },
+
+    batterySettings() { nativeTracker()?.openBatterySettings?.().catch(() => {}); },
+
+    get appLastSent() {
+        if (!this.app.lastSent) return 'not yet';
+        const mins = Math.floor((Date.now() - this.app.lastSent) / 60000);
+        return mins < 1 ? 'just now' : `${mins} min ago`;
     },
 
     startTracking() {
