@@ -43,11 +43,14 @@ class TeamTrackingAndReportTest extends TestCase
         $this->postJson('/coordinator/field/shift')->assertCreated();
         $this->postJson('/coordinator/field/locations', ['points' => [$this->gpsPoint()]])->assertOk();
 
-        $live = $this->actingAs(User::factory()->superAdmin()->create())->getJson('/admin/command/live')->assertOk();
+        $admin = User::factory()->superAdmin()->create();
+        $live = $this->actingAs($admin)->getJson('/admin/command/live')->assertOk();
         $this->assertSame('Ward coordinator', collect($live->json('agents'))->firstWhere('name', 'Ward Lead')['role']);
         // Who's out now lists them, moving.
         $this->assertSame(['Ward Lead'], collect($live->json('out'))->pluck('name')->all());
         $this->assertSame('active', $live->json('out.0.status'));
+        // Their path opens on the live map too, not only polling unit agents'.
+        $this->getJson("/admin/live/{$wardLead->id}/trail")->assertOk();
 
         // Members still cannot use the coordinator routes.
         $this->actingAs(User::factory()->member($geo['wardA'])->create())->get('/coordinator/field')->assertForbidden();

@@ -162,6 +162,12 @@ class LiveOperations
         return CarbonImmutable::now(config('membership.timezone'))->startOfDay()->utc();
     }
 
+    /** Whether this person shows on the viewer's live map (canvassers in their area, and coordinators sharing their location). */
+    public function canSee(User $viewer, User $person): bool
+    {
+        return in_array($person->id, $this->canvasserIds($viewer, null), true);
+    }
+
     /** @return list<int> */
     private function canvasserIds(User $viewer, ?int $stateId): array
     {

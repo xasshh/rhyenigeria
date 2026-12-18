@@ -47,7 +47,7 @@ class LiveMapController extends Controller
     /** One canvasser's route and footprints today (or ?date=). 404 outside the viewer's area; opening it is audit-logged. */
     public function trail(Request $request, User $member, LiveOperations $live, AuditLogger $audit): JsonResponse
     {
-        abort_unless(User::query()->canvassersVisibleTo($request->user())->whereKey($member->id)->exists(), 404);
+        abort_unless($live->canSee($request->user(), $member), 404);
         $data = $request->validate(['date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today']]);
         $day = isset($data['date']) ? CarbonImmutable::parse($data['date'], config('membership.timezone')) : null;
 
